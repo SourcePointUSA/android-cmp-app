@@ -192,10 +192,28 @@ US states and `globalcmp`: `vendors` and `categories` list everything Didomi req
 
 CCPA: `uspstring` comes from `IABGPP_6_String`, else `IABUSPrivacy_String`, else `1---`. `signedLspa` is the fourth character of it.
 
+New consent fields (additive API change):
+
+These fields exist in Sourcepoint's core model and are now exposed by the Android models. Adding them does not break clients: they are new properties with default values, and the constructors of the `*Internal` classes got the new parameters last, with defaults. Kotlin code that implements the interfaces keeps compiling (the new members have default getters). Java code that implements `GDPRConsent`, `CCPAConsent`, `UsNatConsent` or `GlobalCmpConsent` itself has to implement the new members. The SDK is not built with `-Xjvm-default=all-compatibility`, so the defaults are `DefaultImpls`: a Kotlin implementor compiled against an older SDK version (for example inside a client library) throws `AbstractMethodError` when a new getter is called. Recompile such implementors. Clients normally only consume these interfaces. `PreferencesConsent` has nothing new. The names follow the existing `acceptedCategories` and the iOS models (core calls them `vendors`, `legIntVendors`, `legIntCategories`, `specialFeatures`).
+
+| Model | Field | Type | Didomi source |
+| --- | --- | --- | --- |
+| `GDPRConsent` | `expirationDate` | `String?` (ISO-8601) | `created` plus one year (same rule as iOS and core), `null` without a creation date |
+| `GDPRConsent` | `acceptedVendors` | `List<String>` | Enabled vendors that have consent purposes, as Sourcepoint ids (`namespaces.sp`). Vendors without one are skipped, like on iOS |
+| `GDPRConsent` | `acceptedLegIntVendors` | `List<String>` | Enabled vendors that have legitimate-interest purposes, as Sourcepoint ids |
+| `GDPRConsent` | `acceptedLegIntCategories` | `List<String>` | Enabled purposes that at least one required vendor claims by legitimate interest, as Sourcepoint ids. Purposes without one are dropped, like on iOS, so the list is empty until Didomi Android exposes `namespaces.sp` for purposes |
+| `GDPRConsent` | `acceptedSpecialFeatures` | `List<String>` | Always empty, like on iOS: Didomi's user status has no per-special-feature state |
+| `CCPAConsent` | `dateCreated`, `expirationDate` | `String?` | `created`, and `created` plus one year |
+| `UsNatConsent` | `expirationDate` | `String?` | `created` plus one year |
+| `GlobalCmpConsent` | `expirationDate` | `String?` | `created` plus one year |
+| `GlobalCmpConsent` | `acceptedCategories` | `List<String>` | Ids of the categories with `consented = true` |
+| `GlobalCmpConsent` | `gpcEnabled` | `Boolean?` | Always `null`, Didomi has no equivalent |
+
+Before a user has made a choice the lists are empty and `expirationDate` is `null`. These fields are not part of the `preloadConsent` web view payload, which still only carries `uuid` and `webConsentPayload`. Not added on purpose: core's `rejectedAll` and `consentedAll` on CCPA (derivable from `status`) and `systemId` on consentables (not exposed by iOS, no Didomi source).
+
 Known gaps:
 
 - **Purposes (categories) are not reported yet.** Items without a Sourcepoint id (`namespaces.sp`) are never reported, and Didomi and Sourcepoint ids are never assumed to match. Didomi Android's public `Purpose` does not expose `namespaces.sp` yet (iOS does), so `acceptedCategories`, `grants[...].purposeGrants`, the US `categories` and CCPA `rejectedCategories` are empty until a Didomi Android release exposes it. Vendors are not affected, they already carry `namespaces.sp`.
-- **Fields that exist in Sourcepoint's consent but not in the Android models.** The data model that this SDK exposes (`GDPRConsent`, `UsNatConsent`) has no fields for the expiration date, accepted vendors, accepted legitimate-interest vendors and categories, or accepted special features, even though Sourcepoint's core model and the iOS models have them. They are not mapped, and are `null` or absent for clients. Didomi has the underlying data, so adding the fields to the Android models is a follow-up.
 - Before a user has made a choice, `ccpa.uspstring` is `1---` (not applicable, no choice recorded) and `dateCreated` is `null`.
 - GPP data is read from Didomi's generic `IABGPP_*` keys, which Didomi only re-syncs to the current regulation when it initializes and never clears on reset. Reads are gated on Didomi's `currentUserStatus.gppString` being non-empty, and section strings are read only for ids in `IABGPP_HDR_Sections`, but data can briefly lag right after a consent change while Didomi saves asynchronously.
 
@@ -240,7 +258,7 @@ Features that still have to be implemented on top of Didomi:
 - [ ] `customConsentGDPR(...)` / `deleteCustomConsentTo(...)` (needs the Sourcepoint IDs of vendors and purposes from Didomi)
 - [x] `clearLocalData()` backed by Didomi
 - [ ] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (they still read and clear Sourcepoint's old state)
-- [ ] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them
+- [x] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them. Legitimate-interest categories stay empty until Didomi exposes purpose Sourcepoint ids, see the category ids item above. `accepted*` lists are distinct and sorted
 - [ ] `onAction(...)`
 - [x] `authId`
 - [ ] `pubData` (belongs to `onAction`)
