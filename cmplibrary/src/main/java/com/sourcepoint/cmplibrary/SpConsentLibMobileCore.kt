@@ -44,6 +44,11 @@ class SpConsentLibMobileCore(
     override var cleanUserDataOnError: Boolean = false,
     private val didomiIntegration: DidomiIntegration,
 ) : SpConsentLib {
+    init {
+        // Errors reported by the integration itself must honour cleanUserDataOnError too
+        didomiIntegration.cleanUserDataOnError = { cleanUserDataOnError }
+    }
+
     private val mainView: ViewGroup? get() = activity?.get()?.findViewById(content)
 
     private val accessibilityManater by lazy {

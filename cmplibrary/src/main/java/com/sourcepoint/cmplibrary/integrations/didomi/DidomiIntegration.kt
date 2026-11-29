@@ -39,11 +39,25 @@ class DidomiIntegration(
     private val consentMapper = DidomiConsentMapper(consentSource)
     private val eventAdapter = DidomiEventAdapter(spClient, consentMapper)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val consentActions = DidomiConsentActions(
+        didomi = RealDidomiGateway(didomi) { isReady },
+        // Like consent changed events, not reported while a load is deciding: that load reports the result itself
+        onConsentUnchanged = { if (!disposed && !isDecidingMessage) spClient.onConsentReady(getUserConsents()) },
+        onError = { reportError(it, cleanData = false) },
+    )
+
+    /** Whether to wipe Didomi's data when an error is reported to the client (`SpConsentLib.cleanUserDataOnError`). */
+    var cleanUserDataOnError: () -> Boolean = { false }
+    private var isClearingData = false
 
     private var currentView: View? = null
     private var initialized = false
     private var disposed = false
     private var isReady = false
+
+    // Set by clearLocalData: consent events and flow completions that come in afterwards belong to the wiped consent.
+    // Cleared by the next load or rejectAll, which start a new consent flow.
+    private var consentWasReset = false
     private var initError: String? = null
 
     // Incremented by every load, so that late events (Didomi ready, timeout) of a superseded load are ignored
@@ -135,16 +149,32 @@ class DidomiIntegration(
      */
     fun dismissMessage() = onMain {
         if (disposed || !isReady) return@onMain
+        dismissUi().forEach { reportError(it) }
+    }
+
+    /** @return a message for each Didomi call that failed, nothing is reported here. */
+    private fun dismissUi(): List<String> {
         // The notice's WebView can be on screen before Didomi reports it as visible, so don't gate on the visibility flags
-        runCatching { didomi.hidePreferences() }
-            .onFailure { reportError("Unable to dismiss Didomi preferences: ${it.message}") }
-        runCatching { didomi.hideNotice() }
-            .onFailure { reportError("Unable to dismiss Didomi notice: ${it.message}") }
+        return listOfNotNull(
+            runCatching { didomi.hidePreferences() }.exceptionOrNull()
+                ?.let { "Unable to dismiss Didomi preferences: ${it.message}" },
+            runCatching { didomi.hideNotice() }.exceptionOrNull()
+                ?.let { "Unable to dismiss Didomi notice: ${it.message}" },
+        )
+    }
+
+    /**
+     * Reject all purposes and vendors through Didomi. Like on iOS the UI, if any, is left alone.
+     * The client hears back through [SpClient.onConsentReady], from Didomi's consent changed event (or right away when
+     * the consent was already rejected). Reports an error when Didomi is not ready, nothing is queued.
+     */
+    fun rejectAll() = onMain {
+        if (disposed) return@onMain
+        consentWasReset = false
+        consentActions.rejectAll()
     }
 
     // TODO: The features below are stubs, to be implemented with Didomi one at a time.
-
-    fun rejectAll() = notImplemented("rejectAll")
 
     fun customConsentGDPR(
         vendors: List<String>,
@@ -160,12 +190,30 @@ class DidomiIntegration(
         success: (SPConsents?) -> Unit
     ) = notImplemented("deleteCustomConsentTo")
 
-    fun clearLocalData() {
-        Log.w(TAG, "clearLocalData is not implemented for Didomi yet")
+    /**
+     * Remove all consent and user data from Didomi. Safe at any time: when Didomi is not ready yet the reset is applied
+     * by Didomi during its initialization. Didomi stays ready (no re-initialization), so the next [loadMessage] asks
+     * for consent again. A displayed consent UI is dismissed first, as it would show stale data.
+     */
+    fun clearLocalData() = onMain {
+        if (disposed || isClearingData) return@onMain
+        isClearingData = true
+        try {
+            if (isReady) {
+                // The dismissal's UI finished event must not complete the flow with the consent that is about to be wiped
+                consentWasReset = true
+                dismissUi().forEach { Log.w(TAG, it) }
+                currentView = null
+            }
+            consentWasReset = true
+            if (!consentActions.reset()) Log.w(TAG, "Unable to reset Didomi")
+        } finally {
+            isClearingData = false
+        }
     }
 
     private fun notImplemented(feature: String) = onMain {
-        if (!disposed) reportError("$feature is not implemented for Didomi yet")
+        if (!disposed) reportError("$feature is not implemented for Didomi yet", cleanData = false)
     }
 
     /**
@@ -216,7 +264,7 @@ class DidomiIntegration(
                 if (!disposed) {
                     spClient.onUIFinished(view)
                     if (currentView === view) currentView = null
-                    spClient.onSpFinished(getUserConsents())
+                    if (!consentWasReset) spClient.onSpFinished(getUserConsents())
                 }
             }
         }
@@ -224,7 +272,7 @@ class DidomiIntegration(
         eventAdapter.onConsentChanged = {
             // Changes that happen while deciding the message (e.g. sync or migration) are not user actions
             onMain {
-                if (!disposed && isReady && !isDecidingMessage) {
+                if (!disposed && isReady && !isDecidingMessage && !consentWasReset) {
                     spClient.onConsentReady(getUserConsents())
                 }
             }
@@ -234,6 +282,7 @@ class DidomiIntegration(
     }
 
     private fun startLoad(activity: Activity): PendingLoad {
+        consentWasReset = false
         loadId++
         isDecidingMessage = true
         pendingLoad = null
@@ -317,7 +366,8 @@ class DidomiIntegration(
         reportError(message)
     }
 
-    private fun reportError(message: String) {
+    private fun reportError(message: String, cleanData: Boolean = true) {
+        if (cleanData && cleanUserDataOnError()) clearLocalData()
         val error: ConsentLibExceptionK = RenderingAppException(description = message)
         spClient.onError(error)
     }
