@@ -23,10 +23,10 @@ import kotlinx.datetime.Instant
 /**
  * Maps Didomi's user status to Sourcepoint's [SPConsents], mirroring the iOS `DidomiUserStatus.toSourcepoint()`.
  *
- * Reading Didomi is delegated to a [DidomiConsentSource]. The mapping itself is pure.
+ * Reading Didomi is delegated to a [DidomiSnapshotProvider]. The mapping itself is pure.
  */
 internal class DidomiConsentMapper(
-    private val source: DidomiConsentSource = AndroidDidomiConsentSource(),
+    private val source: DidomiSnapshotProvider = DidomiConsentSource(),
     private val now: () -> Instant = { Clock.System.now() },
 ) {
 

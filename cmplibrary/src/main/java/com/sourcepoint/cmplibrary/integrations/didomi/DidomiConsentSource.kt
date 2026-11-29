@@ -9,9 +9,9 @@ import io.didomi.sdk.Regulation
 /**
  * Reads Didomi's consent state into a [DidomiConsentSnapshot]. The only class of the mapping that touches Didomi.
  */
-internal class AndroidDidomiConsentSource(
+internal class DidomiConsentSource(
     private val didomi: Didomi = Didomi.getInstance(),
-) : DidomiConsentSource {
+) : DidomiSnapshotProvider {
 
     @Volatile
     private var prefs: SharedPreferences? = null

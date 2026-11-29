@@ -35,7 +35,7 @@ class DidomiIntegration(
 ) {
 
     private val didomi = Didomi.getInstance()
-    private val consentSource = AndroidDidomiConsentSource(didomi)
+    private val consentSource = DidomiConsentSource(didomi)
     private val consentMapper = DidomiConsentMapper(consentSource)
     private val eventAdapter = DidomiEventAdapter(spClient, consentMapper)
     private val mainHandler = Handler(Looper.getMainLooper())

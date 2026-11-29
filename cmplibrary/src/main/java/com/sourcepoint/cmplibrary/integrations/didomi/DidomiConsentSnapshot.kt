@@ -2,7 +2,7 @@ package com.sourcepoint.cmplibrary.integrations.didomi
 
 /**
  * Plain, immutable copy of everything the mapper needs from Didomi, so that the mapping is pure and JVM testable.
- * Only [AndroidDidomiConsentSource] touches the Didomi SDK.
+ * Only [DidomiConsentSource] touches the Didomi SDK.
  */
 internal data class DidomiConsentSnapshot(
     /** Lowercase Didomi regulation: "gdpr", "ccpa", "cpra", other US state laws, "custom" or "none". */
@@ -44,7 +44,7 @@ internal data class DidomiPurpose(
     val spId: String? = null,
 )
 
-internal fun interface DidomiConsentSource {
+internal fun interface DidomiSnapshotProvider {
     /** Null when Didomi is not ready (or can't be read), never throws. */
     fun snapshot(): DidomiConsentSnapshot?
 }
