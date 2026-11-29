@@ -133,8 +133,8 @@ These two are still being refactored. Expect their signatures to change again.
 |---|---|---|---|
 | `onUIReady(view)` | Unchanged | `view` is Didomi's WebView. It is delivered when Didomi creates it, **before the page has finished loading**. Add it with `showView(view)`. | **Works** |
 | `onUIFinished(view)` | Unchanged | Remove the view with `removeView(view)`. Didomi may already have destroyed the view, so do not use it for anything else. | **Works** |
-| `onConsentReady(consent)` | Unchanged | Called when the user's consent changes, and when no UI is needed (before `onSpFinished`). The `SPConsents` payload is a **Placeholder**, see [Consent data](#consent-data). | **Placeholder** |
-| `onSpFinished(consents)` | Unchanged | Called when Didomi's UI is finished, or right after `onConsentReady` when no UI is needed. Same payload caveat. | **Placeholder** |
+| `onConsentReady(consent)` | Unchanged | Called when the user's consent changes, and when no UI is needed (before `onSpFinished`). The `SPConsents` payload is mapped from Didomi, see [Consent data](#consent-data). | **Works** |
+| `onSpFinished(consents)` | Unchanged | Called when Didomi's UI is finished, or right after `onConsentReady` when no UI is needed. Same payload. | **Works** |
 | `onError(error)` | Unchanged | Didomi errors arrive as `RenderingAppException(description)`. Timeouts and missing-`FragmentActivity` also arrive here. | **Works** |
 | `onAction(view, consentAction)` | Unchanged | **Never called** yet. | **Stub** |
 | `onNativeMessageReady(...)`, `onMessageReady(...)` | **Removed** | Native messages are no longer supported. | **Removed** |
@@ -164,7 +164,40 @@ All `SpClient` callbacks now run on the **main thread**. Before, `onSpFinished` 
 
 ### Consent data
 
-`SPConsents` is currently a **Placeholder**: it is built from an empty mapping, so its GDPR consent has no `uuid`, an empty `euconsent` string and no grants, and `ccpa`, `usNat`, `globalcmp` and `preferences` are `null`. Mapping Didomi's consent to `SPConsents` (including GDPR, CCPA and US states) is the next piece of work. Until then, read the consent from the standard IAB keys in `SharedPreferences`, which Didomi writes (`IABTCF_*`, `IABGPP_*`, `IABUSPrivacy_String`).
+`SPConsents` is built from Didomi's current user status every time it is read (`onConsentReady`, `onSpFinished`). If Didomi is not ready, every campaign is `null`.
+
+**Only the campaign of the regulation that applies to the user is filled** (Sourcepoint used to return every campaign). Each filled campaign has `applies = true`. Before the user has made a choice (Didomi's `shouldUserStatusBeCollected()`), it is an empty consent that applies.
+
+| Didomi regulation | Filled in `SPConsents` |
+|---|---|
+| GDPR | `gdpr`. Also `globalcmp` when the notice has no TCF and no GPP string. |
+| CCPA (deprecated in Didomi) | `ccpa` |
+| CPRA and the other US state laws | `usNat` (never `ccpa`). Also `globalcmp` when the notice is mixed and there is no USNat GPP section. |
+| Custom | `globalcmp` only |
+| None | nothing |
+
+`preferences` is always `null`.
+
+GDPR:
+
+- `uuid` is Didomi's user id. `dateCreated` is Didomi's creation date (UTC ISO 8601; `null` when Didomi has none, now if it can't be parsed). `euconsent` is Didomi's TC string, which is empty for notices without TCF.
+- `tcData` has `IABTCF_TCString`, `IABTCF_AddtlConsent` and `IABTCF_gdprApplies` (always `1`), plus the standard `IABTCF_*` keys that Didomi stores in the default `SharedPreferences`. Numeric keys keep the type stored in `SharedPreferences` (`Int`, `Long` or `Float`), not `Double` as on iOS.
+- `grants` has one entry per vendor Didomi reports, including rejected ones. The key is the Sourcepoint vendor id, or Didomi's id when the vendor has none. A vendor is granted only when it is enabled **and** every purpose it references (consent and legitimate interest) is enabled. This is stricter than Didomi's own vendor flag.
+- `acceptedCategories` are the enabled purposes that at least one vendor uses for consent, sorted.
+- `consentStatus` is derived from vendors and purposes (`granularStatus` has no `previousOptInAll` or `defaultConsent` data, both `false`; `legalBasisChanges` and `vendorListAdditions` are `null`).
+- `googleConsentMode` is `null`. Didomi pushes Google Consent Mode to Firebase itself.
+- `webConsentPayload` is `null`, so `WebView.preloadConsent` has nothing to inject.
+
+US states and `globalcmp`: `vendors` and `categories` list everything Didomi requires (in Didomi's order), `consented = false` when there is no choice for it. Vendors without a Sourcepoint id are skipped. `consentStrings` and `gppData` come from Didomi's GPP string. `statuses` has no `sell`, `share`, `sensitiveData` or `gpc` information.
+
+CCPA: `uspstring` comes from GPP section 6, else `IABUSPrivacy_String`, else `1---`. `signedLspa` is the fourth character of it.
+
+Known gaps:
+
+- **Category ids are Didomi purpose ids, not Sourcepoint category ids.** Didomi Android's public `Purpose` does not expose its Sourcepoint id (`namespaces.sp`) yet, while iOS has it. Clients that match `acceptedCategories`, `grants[...].purposeGrants` or the US categories against Sourcepoint category ids will not find them. A fix on the Didomi side is being prepared. Vendors are not affected, they already carry `namespaces.sp`.
+- **Fields that exist in Sourcepoint's consent but not in the Android models.** The data model that this SDK exposes (`GDPRConsent`, `UsNatConsent`) has no fields for the expiration date, accepted vendors, accepted legitimate-interest vendors and categories, or accepted special features, even though Sourcepoint's core model and the iOS models have them. They are not mapped, and are `null` or absent for clients. Didomi has the underlying data, so adding the fields to the Android models is a follow-up.
+- Before a user has made a choice, `ccpa.uspstring` is `1---` (not applicable, no choice recorded) and `dateCreated` is `null`.
+- The GPP string is parsed by this SDK (Didomi Android has no public parser).
 
 ### Storage
 
@@ -201,10 +234,12 @@ The migration of consent stored by pre-7.x versions (`migrateLegacyToNewState`) 
 
 Features that still have to be implemented on top of Didomi:
 
-- [ ] Consent mapping: Didomi to `SPConsents` (GDPR, CCPA, US states, `globalcmp`)
+- [x] Consent mapping: Didomi to `SPConsents` (GDPR, CCPA, US states, `globalcmp`)
+- [ ] Sourcepoint category ids in the mapping (needs `namespaces.sp` on Didomi Android's public `Purpose`)
 - [ ] `rejectAll()`
 - [ ] `customConsentGDPR(...)` / `deleteCustomConsentTo(...)` (needs the Sourcepoint IDs of vendors and purposes from Didomi)
-- [ ] `clearLocalData()`, `clearAllData()` and `userConsents()` backed by Didomi
+- [ ] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (they still read and clear Sourcepoint's old state)
+- [ ] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them
 - [ ] `onAction(...)`
 - [ ] `authId` and `pubData`
 - [ ] Refactor `rejectAll` and `loadPrivacyManager` signatures
