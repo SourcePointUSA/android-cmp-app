@@ -104,13 +104,13 @@ Didomi's UI needs a `FragmentActivity` (for example `AppCompatActivity`). This i
 |---|---|---|---|
 | `loadMessage()` and overloads | Unchanged | Asks Didomi whether consent is needed and shows its notice if so. `authId`, `pubData` and `cmpViewId` are **Ignored** for now. Calling it again while a consent UI is displayed (e.g. from `onResume`) does nothing. | **Works** |
 | `loadPrivacyManager(...)` (6 overloads) | `campaignType` argument **Removed** (see below) | All overloads open Didomi's preferences screen. `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` are **Ignored**. | **Works** |
-| `rejectAll(campaignType)` | Now `rejectAll()` | Not implemented yet. | **Stub** |
+| `rejectAll(campaignType)` | Now `rejectAll()` | Rejects all purposes and vendors through Didomi (`setUserDisagreeToAll`). `SpClient.onConsentReady` follows from Didomi's consent changed event, or is called right away if everything was already rejected. A displayed consent UI is **not** dismissed (call `dismissMessage()` if you want that). If Didomi is not ready yet, `SpClient.onError` is called and nothing is queued. `onConsentReady` is not called (neither from the consent changed event nor for the already-rejected case) while a `loadMessage` is still deciding whether to show the notice, that load reports the consent itself. `rejectAll()` is also ignored with an error until the SDK reports Didomi as ready. | **Works** |
 | `customConsentGDPR(...)`, `deleteCustomConsentTo(...)` | Unchanged | Not implemented yet. The success callback is never called. | **Stub** |
-| `clearLocalData()` | Unchanged | Not implemented yet. It only logs a warning. | **Stub** |
+| `clearLocalData()` | Unchanged | Resets Didomi (`Didomi.reset()`): consent and user data are removed. No callback is called. A displayed consent UI is dismissed first (`onUIFinished` is called, `onSpFinished` is not). Consent events still in flight when the clear happens are dropped. Didomi stays initialized, so the next `loadMessage()` shows the notice again. Safe before Didomi is ready: Didomi then applies the reset during its initialization. | **Works** |
 | `dismissMessage()` | Unchanged | Hides Didomi's notice and preferences. | **Works** |
 | `showView(view)` / `removeView(view)` | Unchanged | Same helpers, used with the view from `onUIReady` / `onUIFinished`. | **Works** |
 | `dispose()` | Unchanged | No longer deprecated. **Optional**: the SDK now releases Didomi's listeners by itself when the Activity is destroyed. | **Works** |
-| `cleanUserDataOnError` | Unchanged | Calls `clearLocalData()`, which is a stub. | **Stub** |
+| `cleanUserDataOnError` | Unchanged | Calls `clearLocalData()` before `SpClient.onError`, for errors reported by the SDK or Didomi. Not for the "not implemented" errors of the stubs, nor for any error of `rejectAll()` (not ready, or Didomi throwing). | **Works** |
 | `handleOnBackPress(...)` | Unchanged (already deprecated) | No effect. | **Ignored** |
 
 `loadPrivacyManager` overloads, before and after:
@@ -236,8 +236,9 @@ Features that still have to be implemented on top of Didomi:
 
 - [x] Consent mapping: Didomi to `SPConsents` (GDPR, CCPA, US states, `globalcmp`)
 - [ ] Report purposes (categories) in the mapping: needs `namespaces.sp` on Didomi Android's public `Purpose`, then pass `namespaces.sp` of each purpose to `DidomiPurpose.namespaces` in `DidomiConsentSource`
-- [ ] `rejectAll()`
+- [x] `rejectAll()`
 - [ ] `customConsentGDPR(...)` / `deleteCustomConsentTo(...)` (needs the Sourcepoint IDs of vendors and purposes from Didomi)
+- [x] `clearLocalData()` backed by Didomi
 - [ ] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (they still read and clear Sourcepoint's old state)
 - [ ] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them
 - [ ] `onAction(...)`
