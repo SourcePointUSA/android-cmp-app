@@ -66,7 +66,15 @@ class DidomiIntegration(
     private var isDecidingMessage = false
     private var timeoutRunnable: Runnable? = null
 
-    private class PendingLoad(val loadId: Int, val activity: Activity, val showsPreferences: Boolean = false)
+    private class PendingLoad(
+        val loadId: Int,
+        val activity: Activity,
+        val showsPreferences: Boolean = false,
+        val authId: String? = null,
+    )
+
+    // authId -> Didomi's organization user id, synced before deciding whether a message is needed
+    private val userSync = DidomiUserSync(RealDidomiUserSyncGateway(didomi), post = ::onMain)
 
     init {
         setupEventCallbacks()
@@ -116,14 +124,14 @@ class DidomiIntegration(
      * Load consent message if needed.
      * Should be called from Activity.onResume().
      */
-    fun loadMessage(activity: Activity) = onMain {
+    fun loadMessage(activity: Activity, authId: String? = null) = onMain {
         if (disposed) return@onMain
         // Typically called from onResume: don't restart the load (and its timeout) while the UI is on screen
         if (isConsentUIDisplayed()) return@onMain
-        val load = startLoad(activity)
+        val load = startLoad(activity, authId)
         initError?.let { return@onMain failLoad(load.loadId, it) }
         if (isReady) {
-            checkAndLoadMessage(load)
+            syncUserAndLoadMessage(load)
         } else {
             pendingLoad = load
         }
@@ -245,6 +253,7 @@ class DidomiIntegration(
         eventAdapter.onConsentUIFinished = null
         eventAdapter.onConsentChanged = null
         eventAdapter.onError = null
+        userSync.cancel()
         runCatching { didomi.removeEventListener(eventAdapter) }
     }
 
@@ -281,13 +290,13 @@ class DidomiIntegration(
         eventAdapter.onError = { type, message -> onMain { if (!disposed) didomiError(type, message) } }
     }
 
-    private fun startLoad(activity: Activity): PendingLoad {
+    private fun startLoad(activity: Activity, authId: String? = null): PendingLoad {
         consentWasReset = false
         loadId++
         isDecidingMessage = true
         pendingLoad = null
         startTimeout(loadId)
-        return PendingLoad(loadId, activity)
+        return PendingLoad(loadId, activity, authId = authId)
     }
 
     private fun didomiReady() {
@@ -297,7 +306,7 @@ class DidomiIntegration(
         val load = pendingLoad ?: return
         pendingLoad = null
         if (load.loadId != loadId) return
-        if (load.showsPreferences) showPreferences(load) else checkAndLoadMessage(load)
+        if (load.showsPreferences) showPreferences(load) else syncUserAndLoadMessage(load)
     }
 
     private fun didomiError(type: ErrorType, message: String) {
@@ -312,6 +321,19 @@ class DidomiIntegration(
 
     private fun isConsentUIDisplayed(): Boolean =
         currentView != null || (isReady && runCatching { didomi.isNoticeVisible() || didomi.isPreferencesVisible() }.getOrDefault(false))
+
+    /**
+     * The consent that Didomi has for the user may come from another device, so [PendingLoad.authId] is synced first.
+     * The load goes on whatever the outcome of the sync.
+     */
+    private fun syncUserAndLoadMessage(load: PendingLoad) {
+        if (load.loadId != loadId) return
+        val waiting = runCatching { userSync.sync(load.authId) { checkAndLoadMessage(load) } }.getOrElse {
+            userSync.cancel()
+            return failLoad(load.loadId, "Unable to set Didomi user: ${it.message}")
+        }
+        if (!waiting) checkAndLoadMessage(load)
+    }
 
     private fun checkAndLoadMessage(load: PendingLoad) {
         if (load.loadId != loadId) return
@@ -362,6 +384,7 @@ class DidomiIntegration(
         // The load is over: anything that comes in for it later is ignored
         loadId++
         pendingLoad = null
+        userSync.cancel()
         finishLoad()
         reportError(message)
     }
