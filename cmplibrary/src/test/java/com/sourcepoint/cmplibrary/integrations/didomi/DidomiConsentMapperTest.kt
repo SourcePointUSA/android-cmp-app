@@ -392,4 +392,103 @@ class DidomiConsentMapperTest {
         assertNull(consents.gdpr!!.consent.dateCreated)
         assertNull(mapper.map(us().copy(created = "")).usNat!!.consent.dateCreated)
     }
+
+    // region new fields
+
+    @Test
+    fun `expiration date is one year after creation for every campaign`() {
+        assertEquals("2025-01-01T00:00:00Z", mapper.map(gdpr()).gdpr!!.consent.expirationDate)
+        assertEquals("2025-01-01T00:00:00Z", mapper.map(us()).usNat!!.consent.expirationDate)
+        assertEquals("2025-01-01T00:00:00Z", mapper.map(us(gpp = emptyMap())).globalcmp!!.consent.expirationDate)
+        val ccpa = mapper.map(ccpa(mapOf("v1" to true), mapOf("p1" to true))).ccpa!!.consent
+        assertEquals("2024-01-01T00:00:00Z", ccpa.dateCreated)
+        assertEquals("2025-01-01T00:00:00Z", ccpa.expirationDate)
+    }
+
+    @Test
+    fun `expiration date follows the leap year and is null without a creation date`() {
+        val leap = mapper.map(gdpr().copy(created = "2024-02-29T10:00:00Z")).gdpr!!.consent
+        assertEquals("2025-02-28T10:00:00Z", leap.expirationDate)
+        assertNull(mapper.map(gdpr().copy(created = "")).gdpr!!.consent.expirationDate)
+    }
+
+    @Test
+    fun `unparseable creation date expires one year after now`() {
+        assertEquals("2031-01-01T00:00:00Z", mapper.map(gdpr().copy(created = "garbage")).gdpr!!.consent.expirationDate)
+    }
+
+    @Test
+    fun `accepted vendors are the enabled ones with consent purposes and a Sourcepoint id`() {
+        val gdpr = mapper.map(gdpr()).gdpr!!.consent
+        assertEquals(listOf("sp-v1", "sp-v2"), gdpr.acceptedVendors)
+        val partial = mapper.map(gdpr(vendors = mapOf("v1" to false, "v2" to true))).gdpr!!.consent
+        assertEquals(listOf("sp-v2"), partial.acceptedVendors)
+    }
+
+    @Test
+    fun `accepted vendors skip vendors without Sourcepoint id or without purposes`() {
+        val noSp = DidomiVendor("v3", namespaces = null, purposeIds = listOf("p1"))
+        val noPurposes = DidomiVendor("v4", namespaces = DidomiNamespaces("sp-v4"), legIntPurposeIds = listOf("p2"))
+        val snapshot = gdpr(vendors = mapOf("v1" to true, "v3" to true, "v4" to true))
+            .copy(requiredVendors = listOf(v1, noSp, noPurposes))
+        val gdpr = mapper.map(snapshot).gdpr!!.consent
+        assertEquals(listOf("sp-v1"), gdpr.acceptedVendors)
+        assertEquals(listOf("sp-v1", "sp-v4"), gdpr.acceptedLegIntVendors)
+    }
+
+    @Test
+    fun `accepted legitimate interest vendors need legInt purposes and to be enabled`() {
+        assertEquals(listOf("sp-v1"), mapper.map(gdpr()).gdpr!!.consent.acceptedLegIntVendors)
+        val disabled = mapper.map(gdpr(vendors = mapOf("v1" to false, "v2" to true))).gdpr!!.consent
+        assertTrue(disabled.acceptedLegIntVendors.isEmpty())
+    }
+
+    @Test
+    fun `accepted legitimate interest categories are dropped without a Sourcepoint id`() {
+        val noSp = gdpr().copy(requiredPurposes = listOf(DidomiPurpose("p1"), DidomiPurpose("p2")))
+        assertTrue(mapper.map(noSp).gdpr!!.consent.acceptedLegIntCategories.isEmpty())
+    }
+
+    @Test
+    fun `accepted legitimate interest categories use the Sourcepoint id when present`() {
+        val snapshot = gdpr().copy(requiredPurposes = listOf(DidomiPurpose("p1"), DidomiPurpose("p2", namespaces = DidomiNamespaces("sp-p2"))))
+        assertEquals(listOf("sp-p2"), mapper.map(snapshot).gdpr!!.consent.acceptedLegIntCategories)
+        val disabled = gdpr(purposeStatus = mapOf("p1" to true, "p2" to false))
+            .copy(requiredPurposes = listOf(DidomiPurpose("p1"), DidomiPurpose("p2", namespaces = DidomiNamespaces("sp-p2"))))
+        assertTrue(mapper.map(disabled).gdpr!!.consent.acceptedLegIntCategories.isEmpty())
+    }
+
+    @Test
+    fun `accepted vendor lists are sorted regardless of snapshot order`() {
+        val base = gdpr()
+        val reversed = base.copy(vendors = base.vendors.entries.reversed().associate { it.key to it.value })
+        val c = mapper.map(reversed).gdpr!!.consent
+        assertEquals(c.acceptedVendors.sorted(), c.acceptedVendors)
+        assertEquals(c.acceptedLegIntVendors.sorted(), c.acceptedLegIntVendors)
+    }
+
+    @Test
+    fun `accepted special features are empty like on iOS`() {
+        val snapshot = gdpr().copy(iabStorage = mapOf("IABTCF_SpecialFeaturesOptIns" to "11"))
+        assertTrue(mapper.map(snapshot).gdpr!!.consent.acceptedSpecialFeatures.isEmpty())
+    }
+
+    @Test
+    fun `new gdpr fields are empty when there is no user choice`() {
+        val gdpr = mapper.map(gdpr(collect = true)).gdpr!!.consent
+        assertNull(gdpr.expirationDate)
+        assertTrue(gdpr.acceptedVendors.isEmpty())
+        assertTrue(gdpr.acceptedLegIntVendors.isEmpty())
+        assertTrue(gdpr.acceptedLegIntCategories.isEmpty())
+        assertTrue(gdpr.acceptedSpecialFeatures.isEmpty())
+    }
+
+    @Test
+    fun `globalcmp accepted categories are the consented ones`() {
+        val global = mapper.map(us(gpp = emptyMap())).globalcmp!!.consent
+        assertEquals(listOf("sp-p1"), global.acceptedCategories)
+        assertNull(global.gpcEnabled)
+    }
+
+    // endregion
 }
