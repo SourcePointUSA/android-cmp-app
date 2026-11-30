@@ -15,9 +15,9 @@ class DidomiConsentMapperTest {
     private val now = Instant.parse("2030-01-01T00:00:00Z")
     private val mapper = DidomiConsentMapper(source = { null }, now = { now })
 
-    private val v1 = DidomiVendor("v1", spId = "sp-v1", purposeIds = listOf("p1"), legIntPurposeIds = listOf("p2"), specialFeatureIds = listOf("sf1"))
-    private val v2 = DidomiVendor("v2", spId = "sp-v2", purposeIds = listOf("p1"))
-    private val purposes = listOf(DidomiPurpose("p1"), DidomiPurpose("p2"))
+    private val v1 = DidomiVendor("v1", namespaces = DidomiNamespaces("sp-v1"), purposeIds = listOf("p1"), legIntPurposeIds = listOf("p2"), specialFeatureIds = listOf("sf1"))
+    private val v2 = DidomiVendor("v2", namespaces = DidomiNamespaces("sp-v2"), purposeIds = listOf("p1"))
+    private val purposes = listOf(DidomiPurpose("p1", namespaces = DidomiNamespaces("sp-p1")), DidomiPurpose("p2", namespaces = DidomiNamespaces("sp-p2")))
 
     private fun gdpr(
         vendors: Map<String, Boolean> = mapOf("v1" to true, "v2" to true),
@@ -111,32 +111,51 @@ class DidomiConsentMapperTest {
         val grants = mapper.map(gdpr(vendors = mapOf("v1" to true, "v2" to false))).gdpr!!.consent.grants
         assertEquals(setOf("sp-v1", "sp-v2"), grants.keys)
         assertTrue(grants.getValue("sp-v1").granted)
-        assertEquals(mapOf("p1" to true, "p2" to true), grants.getValue("sp-v1").purposeGrants)
+        assertEquals(mapOf("sp-p1" to true, "sp-p2" to true), grants.getValue("sp-v1").purposeGrants)
         assertFalse(grants.getValue("sp-v2").granted)
     }
 
     @Test
-    fun `vendor is not granted when one of its purposes is disabled or missing`() {
+    fun `vendor granted follows the vendor status only, purposes only fill purposeGrants`() {
         val disabled = mapper.map(gdpr(purposeStatus = mapOf("p1" to true, "p2" to false))).gdpr!!.consent.grants
-        assertFalse(disabled.getValue("sp-v1").granted)
+        assertTrue(disabled.getValue("sp-v1").granted)
         assertTrue(disabled.getValue("sp-v2").granted)
+        assertEquals(mapOf("sp-p1" to true, "sp-p2" to false), disabled.getValue("sp-v1").purposeGrants)
         val missing = mapper.map(gdpr(purposeStatus = mapOf("p2" to true))).gdpr!!.consent.grants
-        assertFalse(missing.getValue("sp-v1").granted)
-        assertEquals(mapOf("p2" to true), missing.getValue("sp-v1").purposeGrants)
+        assertTrue(missing.getValue("sp-v1").granted)
+        assertEquals(mapOf("sp-p2" to true), missing.getValue("sp-v1").purposeGrants)
     }
 
     @Test
-    fun `unknown vendors fall back to the Didomi id with no purposes`() {
-        val grants = mapper.map(gdpr(vendors = mapOf("unknown" to true))).gdpr!!.consent.grants
-        assertEquals(setOf("unknown"), grants.keys)
-        assertTrue(grants.getValue("unknown").granted)
-        assertTrue(grants.getValue("unknown").purposeGrants.isEmpty())
+    fun `vendors unknown or without a Sourcepoint id are skipped in grants`() {
+        val nosp = DidomiVendor("nosp", purposeIds = listOf("p1"))
+        val s = gdpr(vendors = mapOf("unknown" to true, "nosp" to true, "v1" to true)).copy(requiredVendors = listOf(v1, nosp))
+        assertEquals(setOf("sp-v1"), mapper.map(s).gdpr!!.consent.grants.keys)
+    }
+
+    @Test
+    fun `purposes without a Sourcepoint id are skipped everywhere in gdpr`() {
+        val nosp = listOf(DidomiPurpose("p1"), DidomiPurpose("p2"))
+        val c = mapper.map(gdpr().copy(requiredPurposes = nosp)).gdpr!!.consent
+        assertEquals(emptyList<String>(), c.acceptedCategories)
+        assertTrue(c.grants.getValue("sp-v1").purposeGrants.isEmpty())
+        assertTrue(c.grants.getValue("sp-v1").granted)
+        val rejected = mapper.map(gdpr(purposeStatus = mapOf("p1" to false, "p2" to true)).copy(requiredPurposes = nosp)).gdpr!!.consent
+        assertTrue(rejected.grants.getValue("sp-v1").granted)
+    }
+
+    @Test
+    fun `purpose with a Sourcepoint id is mapped in accepted categories and grants, others skipped`() {
+        val mixed = listOf(DidomiPurpose("p1", namespaces = DidomiNamespaces("sp-p1")), DidomiPurpose("p2"))
+        val c = mapper.map(gdpr().copy(requiredPurposes = mixed)).gdpr!!.consent
+        assertEquals(listOf("sp-p1"), c.acceptedCategories)
+        assertEquals(mapOf("sp-p1" to true), c.grants.getValue("sp-v1").purposeGrants)
     }
 
     @Test
     fun `accepted categories only count consent purposes and are sorted`() {
         val s = gdpr(purposeStatus = mapOf("p2" to true, "p1" to true))
-        assertEquals(listOf("p1"), mapper.map(s).gdpr!!.consent.acceptedCategories)
+        assertEquals(listOf("sp-p1"), mapper.map(s).gdpr!!.consent.acceptedCategories)
         val none = gdpr(purposeStatus = mapOf("p1" to false, "p2" to true))
         assertEquals(emptyList<String>(), mapper.map(none).gdpr!!.consent.acceptedCategories)
     }
@@ -192,7 +211,7 @@ class DidomiConsentMapperTest {
         val global = consents.globalcmp!!.consent
         assertTrue(global.applies)
         assertEquals(listOf("sp-v1" to true, "sp-v2" to false), global.vendors!!.map { it.id to it.consented })
-        assertEquals(listOf("p1" to true, "p2" to true), global.categories!!.map { it.id to it.consented })
+        assertEquals(listOf("sp-p1" to true, "sp-p2" to true), global.categories!!.map { it.id to it.consented })
         assertEquals(true, global.statuses.rejectedAny)
     }
 
@@ -236,7 +255,7 @@ class DidomiConsentMapperTest {
         assertTrue(usnat.applies)
         assertEquals("u", usnat.uuid)
         assertEquals(listOf("sp-v1" to true, "sp-v2" to false), usnat.vendors!!.map { it.id to it.consented })
-        assertEquals(listOf("p1" to true, "p2" to false), usnat.categories!!.map { it.id to it.consented })
+        assertEquals(listOf("sp-p1" to true, "sp-p2" to false), usnat.categories!!.map { it.id to it.consented })
         assertEquals(listOf(7), usnat.consentStrings!!.map { it.sectionId })
         assertEquals("usnat", usnat.consentStrings!!.first().sectionName)
         assertEquals("7", usnat.gppData["IABGPP_GppSID"])
@@ -315,8 +334,31 @@ class DidomiConsentMapperTest {
         assertEquals(listOf("sp-v2"), some.rejectedVendors)
         val all = mapper.map(ccpa(mapOf("v1" to false, "v2" to false), mapOf("p1" to false))).ccpa!!.consent
         assertEquals(CcpaStatus.rejectedAll, all.status)
-        assertEquals(listOf("p1"), all.rejectedCategories)
+        assertEquals(listOf("sp-p1"), all.rejectedCategories)
         assertEquals(CcpaStatus.rejectedNone, mapper.map(ccpa(emptyMap(), emptyMap())).ccpa!!.consent.status)
+    }
+
+    @Test
+    fun `ccpa skips vendors and purposes without a Sourcepoint id but still counts them for the status`() {
+        val nosp = DidomiVendor("nosp")
+        val snapshot = ccpa(mapOf("v1" to false, "nosp" to false, "unknown" to false), mapOf("p1" to false, "p2" to false))
+            .copy(requiredVendors = listOf(v1, nosp), requiredPurposes = listOf(DidomiPurpose("p1", namespaces = DidomiNamespaces("sp-p1")), DidomiPurpose("p2")))
+        val c = mapper.map(snapshot).ccpa!!.consent
+        assertEquals(listOf("sp-v1"), c.rejectedVendors)
+        assertEquals(listOf("sp-p1"), c.rejectedCategories)
+        assertEquals(CcpaStatus.rejectedAll, c.status)
+    }
+
+    @Test
+    fun `ccpa reports no categories while purposes have no Sourcepoint id`() {
+        val c = mapper.map(ccpa(mapOf("v1" to true), mapOf("p1" to false)).copy(requiredPurposes = listOf(DidomiPurpose("p1")))).ccpa!!.consent
+        assertEquals(emptyList<String>(), c.rejectedCategories)
+    }
+
+    @Test
+    fun `us categories without a Sourcepoint id are skipped`() {
+        val usnat = mapper.map(us().copy(requiredPurposes = listOf(DidomiPurpose("p1", namespaces = DidomiNamespaces("sp-p1")), DidomiPurpose("p2")))).usNat!!.consent
+        assertEquals(listOf("sp-p1" to true), usnat.categories!!.map { it.id to it.consented })
     }
 
     @Test

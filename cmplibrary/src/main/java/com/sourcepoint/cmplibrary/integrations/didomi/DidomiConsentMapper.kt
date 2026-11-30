@@ -74,28 +74,22 @@ internal class DidomiConsentMapper(
         val consentPurposeIds = s.requiredVendors.flatMap { it.purposeIds }.toSet()
         val legIntPurposeIds = s.requiredVendors.flatMap { it.legIntPurposeIds }.toSet()
 
-        val grants = s.vendors.entries.associate { (didomiId, enabled) ->
-            val vendor = vendorLookup[didomiId]
-            val spId = vendor?.spId ?: didomiId
-            var allPurposesGranted = true
+        // Vendors and purposes without a Sourcepoint id (`namespaces.sp`) are not reported, never keyed by the Didomi id
+        val grants = LinkedHashMap<String, GDPRPurposeGrants>()
+        for ((didomiId, enabled) in s.vendors) {
+            val vendor = vendorLookup[didomiId] ?: continue
+            val spVendorId = vendor.namespaces?.sp ?: continue
             val purposeGrants = mutableMapOf<String, Boolean>()
-            if (vendor != null) {
-                for (purposeId in vendor.purposeIds + vendor.legIntPurposeIds) {
-                    val status = s.purposes[purposeId]
-                    if (status == null) {
-                        allPurposesGranted = false
-                        continue
-                    }
-                    purposeGrants[purposeSpId(purposeLookup, purposeId)] = status
-                    if (!status) allPurposesGranted = false
-                }
+            for (purposeId in vendor.purposeIds + vendor.legIntPurposeIds) {
+                val status = s.purposes[purposeId] ?: continue
+                purposeSpId(purposeLookup, purposeId)?.let { purposeGrants[it] = status }
             }
-            spId to GDPRPurposeGrants(granted = enabled && allPurposesGranted, purposeGrants = purposeGrants)
+            grants[spVendorId] = GDPRPurposeGrants(granted = enabled, purposeGrants = purposeGrants)
         }
 
         val acceptedCategories = s.purposes
             .filter { (id, enabled) -> enabled && id in consentPurposeIds }
-            .map { (id, _) -> purposeSpId(purposeLookup, id) }
+            .mapNotNull { (id, _) -> purposeSpId(purposeLookup, id) }
             .distinct().sorted()
 
         val vendorStates = s.vendors.values.toList()
@@ -157,11 +151,14 @@ internal class DidomiConsentMapper(
     private fun mapCcpa(s: DidomiConsentSnapshot): CCPAConsentInternal {
         val vendorLookup = s.requiredVendors.associateBy { it.id }
         val purposeLookup = s.requiredPurposes.associateBy { it.id }
-        val rejectedVendors = s.vendors.filterValues { !it }.keys.map { vendorLookup[it]?.spId ?: it }.sorted()
-        val rejectedCategories = s.purposes.filterValues { !it }.keys.map { purposeSpId(purposeLookup, it) }.sorted()
+        val rejectedVendorIds = s.vendors.filterValues { !it }.keys
+        val rejectedPurposeIds = s.purposes.filterValues { !it }.keys
+        // Items without a Sourcepoint id are not reported, but they still count for the status
+        val rejectedVendors = rejectedVendorIds.mapNotNull { vendorLookup[it]?.namespaces?.sp }.sorted()
+        val rejectedCategories = rejectedPurposeIds.mapNotNull { purposeSpId(purposeLookup, it) }.sorted()
         val status = when {
-            rejectedVendors.isEmpty() && rejectedCategories.isEmpty() -> CcpaStatus.rejectedNone
-            rejectedVendors.size == s.vendors.size && rejectedCategories.size == s.purposes.size -> CcpaStatus.rejectedAll
+            rejectedVendorIds.isEmpty() && rejectedPurposeIds.isEmpty() -> CcpaStatus.rejectedNone
+            rejectedVendorIds.size == s.vendors.size && rejectedPurposeIds.size == s.purposes.size -> CcpaStatus.rejectedAll
             else -> CcpaStatus.rejectedSome
         }
         val usp = s.gpp["IABGPP_${USP_SECTION_ID}_String"]?.takeIf { it.isNotEmpty() }
@@ -241,10 +238,10 @@ internal class DidomiConsentMapper(
     /** In the order of Didomi's required lists. Entries without a Sourcepoint id are skipped. */
     private fun consentables(s: DidomiConsentSnapshot): Pair<List<ConsentableImpl>, List<ConsentableImpl>> {
         val vendors = s.requiredVendors.mapNotNull { v ->
-            v.spId?.let { ConsentableImpl(it, s.vendors[v.id] ?: false) }
+            v.namespaces?.sp?.let { ConsentableImpl(it, s.vendors[v.id] ?: false) }
         }
-        val categories = s.requiredPurposes.map { p ->
-            ConsentableImpl(p.spId ?: p.id, s.purposes[p.id] ?: false)
+        val categories = s.requiredPurposes.mapNotNull { p ->
+            p.namespaces?.sp?.let { ConsentableImpl(it, s.purposes[p.id] ?: false) }
         }
         return vendors to categories
     }
@@ -253,10 +250,9 @@ internal class DidomiConsentMapper(
 
     // region helpers
 
-    // Didomi Android's public Purpose has no `namespaces.sp` yet, so purposes fall back to the Didomi id everywhere
-    // (iOS only does it for CCPA). Revisit once Didomi exposes it.
-    private fun purposeSpId(lookup: Map<String, DidomiPurpose>, didomiId: String): String =
-        lookup[didomiId]?.spId ?: didomiId
+    /** The Sourcepoint id of a purpose, null (so the purpose is skipped) when it has none. Never the Didomi id. */
+    private fun purposeSpId(lookup: Map<String, DidomiPurpose>, didomiId: String): String? =
+        lookup[didomiId]?.namespaces?.sp
 
     private fun scope(states: List<Boolean>): GranularState? = when {
         states.isEmpty() -> null

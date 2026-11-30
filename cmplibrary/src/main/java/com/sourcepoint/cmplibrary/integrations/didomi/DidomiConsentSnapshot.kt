@@ -34,10 +34,12 @@ internal data class DidomiConsentSnapshot(
     val iabStorage: Map<String, Any?> = emptyMap(),
 )
 
+/** Mirrors Didomi's `namespaces` (only what the mapper needs): `sp` is the Sourcepoint id of the vendor or purpose. */
+internal data class DidomiNamespaces(val sp: String? = null)
+
 internal data class DidomiVendor(
     val id: String,
-    /** `namespaces.sp`, the Sourcepoint id. */
-    val spId: String? = null,
+    val namespaces: DidomiNamespaces? = null,
     val purposeIds: List<String> = emptyList(),
     val legIntPurposeIds: List<String> = emptyList(),
     val specialFeatureIds: List<String> = emptyList(),
@@ -45,8 +47,8 @@ internal data class DidomiVendor(
 
 internal data class DidomiPurpose(
     val id: String,
-    /** Always null on Android for now: Didomi's public `Purpose` has no `namespaces`. */
-    val spId: String? = null,
+    /** Always null on Android until Didomi's public `Purpose` exposes `namespaces` (see [DidomiConsentSource]). */
+    val namespaces: DidomiNamespaces? = null,
 )
 
 internal fun interface DidomiSnapshotProvider {

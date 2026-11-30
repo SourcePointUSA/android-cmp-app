@@ -45,12 +45,14 @@ internal class DidomiConsentSource(
                 requiredVendors = didomi.requiredVendors.map {
                     DidomiVendor(
                         id = it.id,
-                        spId = it.namespaces?.sp,
+                        namespaces = DidomiNamespaces(sp = it.namespaces?.sp),
                         purposeIds = it.purposeIds,
                         legIntPurposeIds = it.legIntPurposeIds,
                         specialFeatureIds = it.specialFeatureIds,
                     )
                 },
+                // TODO: pass `namespaces = DidomiNamespaces(sp = it.namespaces?.sp)` once Didomi Android's public `Purpose` exposes `namespaces`
+                //  (pending Didomi change). Until then no purpose has a Sourcepoint id, so purposes are not reported.
                 requiredPurposes = didomi.requiredPurposes.map { DidomiPurpose(id = it.id) },
                 iabStorage = readIabStorage(),
             )
