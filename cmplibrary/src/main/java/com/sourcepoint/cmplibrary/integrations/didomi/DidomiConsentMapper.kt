@@ -38,30 +38,29 @@ internal class DidomiConsentMapper(
 
     fun map(s: DidomiConsentSnapshot): SPConsents {
         val hasConsent = !s.shouldCollect
-        val gpp = GppString.parse(s.gppString)
-        val sectionIds = gpp?.sectionIds.orEmpty()
+        val sectionIds = sectionIds(s)
         return when {
             s.regulation == "gdpr" -> {
                 val gdpr = if (hasConsent) mapGdpr(s) else GDPRConsentInternal(applies = true)
                 val isGdprOnly = s.regulationName == "gdpr" && s.consentString.isEmpty() && sectionIds.isEmpty()
                 SPConsents(
                     gdpr = SPGDPRConsent(gdpr),
-                    globalcmp = if (hasConsent && isGdprOnly) globalCmp(s, gpp) else null
+                    globalcmp = if (hasConsent && isGdprOnly) globalCmp(s) else null
                 )
             }
             s.regulation == "ccpa" -> SPConsents(
-                ccpa = SPCCPAConsent(if (hasConsent) mapCcpa(s, gpp) else CCPAConsentInternal(applies = true, uspstring = DEFAULT_USP, status = null))
+                ccpa = SPCCPAConsent(if (hasConsent) mapCcpa(s) else CCPAConsentInternal(applies = true, uspstring = DEFAULT_USP, status = null))
             )
             s.regulation in US_REGULATIONS -> {
-                val usnat = if (hasConsent) mapUsNat(s, gpp) else UsNatConsentInternal(applies = true)
+                val usnat = if (hasConsent) mapUsNat(s) else UsNatConsentInternal(applies = true)
                 val isUsOnly = s.mixed && 7 !in sectionIds
                 SPConsents(
                     usNat = SpUsNatConsent(usnat),
-                    globalcmp = if (hasConsent && isUsOnly) globalCmp(s, gpp) else null
+                    globalcmp = if (hasConsent && isUsOnly) globalCmp(s) else null
                 )
             }
             s.regulation == "custom" -> SPConsents(
-                globalcmp = SPGlobalCmpConsent(if (hasConsent) globalCmpConsent(s, gpp) else emptyGlobalCmp())
+                globalcmp = SPGlobalCmpConsent(if (hasConsent) globalCmpConsent(s) else emptyGlobalCmp())
             )
             else -> SPConsents()
         }
@@ -155,7 +154,7 @@ internal class DidomiConsentMapper(
 
     // region CCPA
 
-    private fun mapCcpa(s: DidomiConsentSnapshot, gpp: GppString?): CCPAConsentInternal {
+    private fun mapCcpa(s: DidomiConsentSnapshot): CCPAConsentInternal {
         val vendorLookup = s.requiredVendors.associateBy { it.id }
         val purposeLookup = s.requiredPurposes.associateBy { it.id }
         val rejectedVendors = s.vendors.filterValues { !it }.keys.map { vendorLookup[it]?.spId ?: it }.sorted()
@@ -165,11 +164,11 @@ internal class DidomiConsentMapper(
             rejectedVendors.size == s.vendors.size && rejectedCategories.size == s.purposes.size -> CcpaStatus.rejectedAll
             else -> CcpaStatus.rejectedSome
         }
-        val usp = gpp?.sections?.firstOrNull { it.id == USP_SECTION_ID }?.value?.takeIf { it.isNotEmpty() }
+        val usp = s.gpp["IABGPP_${USP_SECTION_ID}_String"]?.takeIf { it.isNotEmpty() }
             ?: (s.iabStorage["IABUSPrivacy_String"] as? String)?.takeIf { it.isNotEmpty() }
         return CCPAConsentInternal(
             uuid = s.userId.ifEmpty { null },
-            gppData = gppData(s.gppString, gpp),
+            gppData = s.gpp,
             rejectedCategories = rejectedCategories,
             rejectedVendors = rejectedVendors,
             status = status,
@@ -183,15 +182,16 @@ internal class DidomiConsentMapper(
 
     // region US Nat / Global CMP
 
-    private fun mapUsNat(s: DidomiConsentSnapshot, gpp: GppString?): UsNatConsentInternal {
+    private fun mapUsNat(s: DidomiConsentSnapshot): UsNatConsentInternal {
         val (vendors, categories) = consentables(s)
         val states = (vendors + categories).map { it.consented }
         val hasData = states.isNotEmpty()
         return UsNatConsentInternal(
-            gppData = gppData(s.gppString, gpp),
+            gppData = s.gpp,
             applies = true,
-            consentStrings = gpp?.sections.orEmpty().mapNotNull { section ->
-                US_SECTION_NAMES[section.id]?.let { USNatConsentData.ConsentString(section.id, it, section.value) }
+            consentStrings = sectionIds(s).mapNotNull { id ->
+                val name = US_SECTION_NAMES[id] ?: return@mapNotNull null
+                s.gpp["IABGPP_${id}_String"]?.let { USNatConsentData.ConsentString(id, name, it) }
             },
             dateCreated = date(s.created),
             vendors = vendors,
@@ -207,10 +207,10 @@ internal class DidomiConsentMapper(
         )
     }
 
-    private fun globalCmp(s: DidomiConsentSnapshot, gpp: GppString?) = SPGlobalCmpConsent(globalCmpConsent(s, gpp))
+    private fun globalCmp(s: DidomiConsentSnapshot) = SPGlobalCmpConsent(globalCmpConsent(s))
 
-    private fun globalCmpConsent(s: DidomiConsentSnapshot, gpp: GppString?): GlobalCmpConsentInternal {
-        val usnat = mapUsNat(s, gpp)
+    private fun globalCmpConsent(s: DidomiConsentSnapshot): GlobalCmpConsentInternal {
+        val usnat = mapUsNat(s)
         val status = usnat.consentStatus
         return GlobalCmpConsentInternal(
             applies = true,
@@ -274,14 +274,9 @@ internal class DidomiConsentMapper(
         return (runCatching { Instant.parse(value) }.getOrNull() ?: now()).toString()
     }
 
-    private fun gppData(raw: String, gpp: GppString?): Map<String, Any?> {
-        if (gpp == null) return emptyMap()
-        val data = LinkedHashMap<String, Any?>()
-        data["IABGPP_HDR_GppString"] = raw
-        data["IABGPP_GppSID"] = gpp.sectionIds.joinToString("_")
-        gpp.sections.forEach { data["IABGPP_${it.id}_String"] = it.value }
-        return data
-    }
+    /** Section ids in `IABGPP_HDR_Sections` (underscore separated), in stored order. */
+    private fun sectionIds(s: DidomiConsentSnapshot): List<Int> =
+        s.gpp["IABGPP_HDR_Sections"].orEmpty().split("_").mapNotNull { it.toIntOrNull() }
 
     // endregion
 

@@ -18,7 +18,12 @@ internal data class DidomiConsentSnapshot(
     val updated: String = "",
     val consentString: String = "",
     val additionalConsent: String = "",
-    val gppString: String = "",
+    /**
+     * The IAB GPP keys exactly as Didomi stored them in the default SharedPreferences (`IABGPP_HDR_Version`,
+     * `IABGPP_HDR_Sections`, `IABGPP_HDR_GppString`, `IABGPP_GppSID` and `IABGPP_<id>_String` for the listed sections).
+     * Empty when Didomi has no GPP string for the user.
+     */
+    val gpp: Map<String, String> = emptyMap(),
     /** Didomi vendor id to enabled. */
     val vendors: Map<String, Boolean> = emptyMap(),
     /** Didomi purpose id to enabled. */

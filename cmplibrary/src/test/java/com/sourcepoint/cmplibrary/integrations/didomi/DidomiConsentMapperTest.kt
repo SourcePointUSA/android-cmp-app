@@ -24,7 +24,7 @@ class DidomiConsentMapperTest {
         purposeStatus: Map<String, Boolean> = mapOf("p1" to true, "p2" to true),
         collect: Boolean = false,
         consentString: String = "TC",
-        gpp: String = "",
+        gpp: Map<String, String> = emptyMap(),
     ) = DidomiConsentSnapshot(
         regulation = "gdpr",
         shouldCollect = collect,
@@ -33,7 +33,7 @@ class DidomiConsentMapperTest {
         updated = "2024-02-01T00:00:00Z",
         consentString = consentString,
         additionalConsent = "1~2.3",
-        gppString = gpp,
+        gpp = gpp,
         vendors = vendors,
         purposes = purposeStatus,
         requiredVendors = listOf(v1, v2),
@@ -203,16 +203,24 @@ class DidomiConsentMapperTest {
 
     @Test
     fun `gdpr with gpp sections does not fill globalcmp`() {
-        assertNull(mapper.map(gdpr(consentString = "", gpp = "DBABL~BVQqAAAAAgA.QA")).globalcmp)
+        assertNull(mapper.map(gdpr(consentString = "", gpp = usnatGpp)).globalcmp)
     }
 
-    private fun us(regulation: String = "cpra", gpp: String = "DBABL~BVQqAAAAAgA.QA", mixed: Boolean = true) = DidomiConsentSnapshot(
+    private val usnatGpp = mapOf(
+        "IABGPP_HDR_Version" to "1",
+        "IABGPP_HDR_Sections" to "7",
+        "IABGPP_HDR_GppString" to "DBABL~BVQqAAAAAgA.QA",
+        "IABGPP_GppSID" to "7",
+        "IABGPP_7_String" to "BVQqAAAAAgA.QA",
+    )
+
+    private fun us(regulation: String = "cpra", gpp: Map<String, String> = usnatGpp, mixed: Boolean = true) = DidomiConsentSnapshot(
         regulation = regulation,
         mixed = mixed,
         userId = "u",
         created = "2024-01-01T00:00:00Z",
         updated = "2024-01-01T00:00:00Z",
-        gppString = gpp,
+        gpp = gpp,
         vendors = mapOf("v1" to true, "v2" to false),
         purposes = mapOf("p1" to true),
         requiredVendors = listOf(v1, v2, DidomiVendor("nosp")),
@@ -233,6 +241,8 @@ class DidomiConsentMapperTest {
         assertEquals("usnat", usnat.consentStrings!!.first().sectionName)
         assertEquals("7", usnat.gppData["IABGPP_GppSID"])
         assertEquals("DBABL~BVQqAAAAAgA.QA", usnat.gppData["IABGPP_HDR_GppString"])
+        assertEquals("BVQqAAAAAgA.QA", usnat.consentStrings!!.first().consentString)
+        assertEquals(usnatGpp, usnat.gppData)
         assertEquals(true, usnat.statuses.rejectedAny)
         assertEquals(true, usnat.statuses.consentedToAny)
         assertEquals(false, usnat.statuses.consentedToAll)
@@ -240,14 +250,20 @@ class DidomiConsentMapperTest {
     }
 
     @Test
+    fun `usnat consent strings skip a listed section whose string is not stored yet`() {
+        val usnat = mapper.map(us(gpp = mapOf("IABGPP_HDR_Sections" to "7_8", "IABGPP_7_String" to "BVQ"))).usNat!!.consent
+        assertEquals(listOf(7), usnat.consentStrings!!.map { it.sectionId })
+        assertEquals("7_8", usnat.gppData["IABGPP_HDR_Sections"])
+    }
+
+    @Test
     fun `us notice without the usnat section fills globalcmp too`() {
-        // "DBABMA" only has section 2
-        val withoutUsnat = mapper.map(us(gpp = "DBABMA~CPXxRfAPXxRfAAfKABENB-CgAAAAAAAAAAYgAAAAAAAA"))
+        val withoutUsnat = mapper.map(us(gpp = mapOf("IABGPP_HDR_Sections" to "2", "IABGPP_2_String" to "CPXx")))
         assertNotNull(withoutUsnat.globalcmp)
         assertNull(withoutUsnat.usNat!!.consent.consentStrings!!.firstOrNull())
-        assertNotNull(mapper.map(us(gpp = "")).globalcmp)
+        assertNotNull(mapper.map(us(gpp = emptyMap())).globalcmp)
         assertNull(mapper.map(us()).globalcmp)
-        assertNull(mapper.map(us(mixed = false, gpp = "")).globalcmp)
+        assertNull(mapper.map(us(mixed = false, gpp = emptyMap())).globalcmp)
     }
 
     @Test
@@ -260,7 +276,7 @@ class DidomiConsentMapperTest {
 
     @Test
     fun `custom regulation fills globalcmp only`() {
-        val consents = mapper.map(us(regulation = "custom", mixed = false, gpp = ""))
+        val consents = mapper.map(us(regulation = "custom", mixed = false, gpp = emptyMap()))
         assertNull(consents.usNat)
         assertNull(consents.gdpr)
         assertEquals(2, consents.globalcmp!!.consent.vendors!!.size)
@@ -277,12 +293,12 @@ class DidomiConsentMapperTest {
         assertNull(consents.globalcmp)
     }
 
-    private fun ccpa(vendors: Map<String, Boolean>, purposeStatus: Map<String, Boolean>, gpp: String = "", iab: Map<String, Any?> = emptyMap()) =
+    private fun ccpa(vendors: Map<String, Boolean>, purposeStatus: Map<String, Boolean>, gpp: Map<String, String> = emptyMap(), iab: Map<String, Any?> = emptyMap()) =
         DidomiConsentSnapshot(
             regulation = "ccpa",
             userId = "u",
             created = "2024-01-01T00:00:00Z",
-            gppString = gpp,
+            gpp = gpp,
             vendors = vendors,
             purposes = purposeStatus,
             requiredVendors = listOf(v1, v2),
@@ -305,8 +321,7 @@ class DidomiConsentMapperTest {
 
     @Test
     fun `ccpa usp string from gpp section 6 with lspa flag`() {
-        val c = mapper.map(ccpa(mapOf("v1" to true), emptyMap(), gpp = "DBABT~1YYY", iab = mapOf("IABUSPrivacy_String" to "1NNN"))).ccpa
-        // "DBABT" is section 6
+        val c = mapper.map(ccpa(mapOf("v1" to true), emptyMap(), gpp = mapOf("IABGPP_HDR_Sections" to "6", "IABGPP_6_String" to "1YYY"), iab = mapOf("IABUSPrivacy_String" to "1NNN"))).ccpa
         assertEquals("1YYY", c!!.consent.uspstring)
         assertEquals(true, c.consent.signedLspa)
     }
