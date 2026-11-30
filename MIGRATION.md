@@ -188,16 +188,16 @@ GDPR:
 - `googleConsentMode` is `null`. Didomi pushes Google Consent Mode to Firebase itself.
 - `webConsentPayload` is `null`, so `WebView.preloadConsent` has nothing to inject.
 
-US states and `globalcmp`: `vendors` and `categories` list everything Didomi requires (in Didomi's order), `consented = false` when there is no choice for it. Vendors without a Sourcepoint id are skipped. `consentStrings` and `gppData` come from Didomi's GPP string. `statuses` has no `sell`, `share`, `sensitiveData` or `gpc` information.
+US states and `globalcmp`: `vendors` and `categories` list everything Didomi requires (in Didomi's order), `consented = false` when there is no choice for it. Vendors without a Sourcepoint id are skipped. `consentStrings` and `gppData` come from the IAB GPP keys that Didomi stores in the default `SharedPreferences` (`IABGPP_HDR_Version`, `IABGPP_HDR_Sections`, `IABGPP_HDR_GppString`, `IABGPP_GppSID`, `IABGPP_<id>_String` for the ids listed in `IABGPP_HDR_Sections`). They are read as stored, never parsed or re-encoded. `gppData` (and `consentStrings`, and the CCPA section 6 lookup) is empty when Didomi has no GPP string for the user, when `IABGPP_HDR_Sections` is missing, or when the stored `IABGPP_HDR_GppString` differs from Didomi's own GPP string (the keys are shared storage). A section listed in `IABGPP_HDR_Sections` whose `IABGPP_<id>_String` is not stored yet is left out of `consentStrings`. `statuses` has no `sell`, `share`, `sensitiveData` or `gpc` information.
 
-CCPA: `uspstring` comes from GPP section 6, else `IABUSPrivacy_String`, else `1---`. `signedLspa` is the fourth character of it.
+CCPA: `uspstring` comes from `IABGPP_6_String`, else `IABUSPrivacy_String`, else `1---`. `signedLspa` is the fourth character of it.
 
 Known gaps:
 
 - **Category ids are Didomi purpose ids, not Sourcepoint category ids.** Didomi Android's public `Purpose` does not expose its Sourcepoint id (`namespaces.sp`) yet, while iOS has it. Clients that match `acceptedCategories`, `grants[...].purposeGrants` or the US categories against Sourcepoint category ids will not find them. A fix on the Didomi side is being prepared. Vendors are not affected, they already carry `namespaces.sp`.
 - **Fields that exist in Sourcepoint's consent but not in the Android models.** The data model that this SDK exposes (`GDPRConsent`, `UsNatConsent`) has no fields for the expiration date, accepted vendors, accepted legitimate-interest vendors and categories, or accepted special features, even though Sourcepoint's core model and the iOS models have them. They are not mapped, and are `null` or absent for clients. Didomi has the underlying data, so adding the fields to the Android models is a follow-up.
 - Before a user has made a choice, `ccpa.uspstring` is `1---` (not applicable, no choice recorded) and `dateCreated` is `null`.
-- The GPP string is parsed by this SDK (Didomi Android has no public parser).
+- GPP data is read from Didomi's generic `IABGPP_*` keys, which Didomi only re-syncs to the current regulation when it initializes and never clears on reset. Reads are gated on Didomi's `currentUserStatus.gppString` being non-empty, and section strings are read only for ids in `IABGPP_HDR_Sections`, but data can briefly lag right after a consent change while Didomi saves asynchronously.
 
 ### Storage
 
