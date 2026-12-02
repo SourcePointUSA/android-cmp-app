@@ -1,0 +1,38 @@
+{
+    "regulation": {
+        "name": "gdpr"
+    },
+    "app": {
+        "name": "Integration tests",
+        "privacyPolicyURL": "http://www.privacy.policy",
+        "vendors": {
+            "iab": {
+                "all": false,
+                "include": [],
+                "exclude": [],
+                "version": 2,
+                "minorVersion": 2,
+                "gvlSpecificationVersion": 3,
+                "enabled": true,
+                "requireUpdatedGVL": false
+            }
+        }
+    },
+    "languages": {
+        "enabled": ["en"]
+    },
+    "notice": {
+        "daysBeforeShowingAgain": 3,
+        "enable": true,
+        "type": "optin"
+    },
+    "preferences": {
+        "showWhenConsentIsMissing": false,
+        "canCloseWhenConsentIsMissing": true,
+        "categories": [{
+            "type": "purpose",
+            "purposeId": "cookies",
+            "icon": "ic_purpose"
+        }]
+    }
+}

@@ -1,30 +1,43 @@
 package com.sourcepoint.cmplibrary.creation
 
 import android.app.Activity
-import android.app.Application
-import androidx.test.platform.app.InstrumentationRegistry
+import com.example.uitestutil.assertEquals
 import com.example.uitestutil.assertNotNull
+import com.example.uitestutil.assertTrue
 import com.sourcepoint.cmplibrary.SpClient
+import com.sourcepoint.cmplibrary.SpConsentLib
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
-import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
-import io.mockk.every
+import com.sourcepoint.cmplibrary.plainActivity
+import com.sourcepoint.cmplibrary.testDidomiConfig
 import io.mockk.mockk
+import org.junit.After
 import org.junit.Test
 
 class SpCmpBuilderTest {
-    private val application = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
-    private val activityMock = mockk<Activity>(relaxed = true).also { every { it.application } returns application }
+    private val activityMock: Activity = plainActivity()
     private val spClientMock = mockk<SpClient>(relaxed = true)
-    private val testDidomiConfig = DidomiConfig(apiKey = "test-api-key")
+    private var consentLib: SpConsentLib? = null
 
-    @Test(expected = RuntimeException::class)
+    @After
+    fun tearDown() {
+        consentLib?.dispose()
+    }
+
+    private inline fun <reified T : Throwable> failureOf(block: () -> Unit): T {
+        val error = runCatching(block).exceptionOrNull()
+        (error is T).assertTrue()
+        return error as T
+    }
+
+    @Test
     fun throwsExceptionIfConfigHasNoDidomiConfig() {
         val sut by spConsentLibLazy {
             activity = activityMock
             spClient = spClientMock
             config { }
         }
-        sut.assertNotNull()
+        val error = failureOf<IllegalArgumentException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("didomiConfig is required").assertTrue()
     }
 
     @Test
@@ -36,19 +49,20 @@ class SpCmpBuilderTest {
                 addDidomiConfig(testDidomiConfig)
             }
         }
-        sut.assertNotNull()
+        consentLib = sut.assertNotNull()
     }
 
-    @Test(expected = RuntimeException::class)
+    @Test
     fun throwsExceptionIfConfigIsMissing() {
         val sut by spConsentLibLazy {
             activity = activityMock
             spClient = spClientMock
         }
-        sut.assertNotNull()
+        val error = failureOf<RuntimeException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("spConfig param must be initialised").assertTrue()
     }
 
-    @Test(expected = RuntimeException::class)
+    @Test
     fun throwsExceptionIfActivityIsMissing() {
         val sut by spConsentLibLazy {
             spClient = spClientMock
@@ -56,10 +70,11 @@ class SpCmpBuilderTest {
                 addDidomiConfig(testDidomiConfig)
             }
         }
-        sut.assertNotNull()
+        val error = failureOf<RuntimeException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("activity param must be initialised").assertTrue()
     }
 
-    @Test(expected = RuntimeException::class)
+    @Test
     fun throwsExceptionIfSpClientIsMissing() {
         val sut by spConsentLibLazy {
             activity = activityMock
@@ -67,6 +82,20 @@ class SpCmpBuilderTest {
                 addDidomiConfig(testDidomiConfig)
             }
         }
-        sut.assertNotNull()
+        val error = failureOf<UninitializedPropertyAccessException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("spClient").assertTrue()
+    }
+
+    @Test
+    fun theLibIsNotCreatedUntilItIsFirstUsed() {
+        var created = false
+        val sut by spConsentLibLazy {
+            activity = activityMock.also { created = true }
+            spClient = spClientMock
+            config { addDidomiConfig(testDidomiConfig) }
+        }
+        created.assertEquals(false)
+        consentLib = sut
+        created.assertEquals(true)
     }
 }
