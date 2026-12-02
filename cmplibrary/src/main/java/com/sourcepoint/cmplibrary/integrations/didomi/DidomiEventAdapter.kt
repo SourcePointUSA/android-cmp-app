@@ -9,6 +9,8 @@ import io.didomi.sdk.events.ErrorEvent
 import io.didomi.sdk.events.ErrorType
 import io.didomi.sdk.events.Event
 import io.didomi.sdk.events.EventListener
+import io.didomi.sdk.events.LanguageUpdateFailedEvent
+import io.didomi.sdk.events.LanguageUpdatedEvent
 import io.didomi.sdk.events.NoticeClickAgreeEvent
 import io.didomi.sdk.events.NoticeClickDisagreeEvent
 import io.didomi.sdk.events.NoticeClickMoreInfoEvent
@@ -26,6 +28,9 @@ internal class DidomiEventAdapter : EventListener() {
     var onConsentUIFinished: ((View) -> Unit)? = null
     var onConsentChanged: (() -> Unit)? = null
     var onError: ((ErrorType, String) -> Unit)? = null
+
+    /** Whether the language change succeeded or failed. */
+    var onLanguageUpdateDone: (() -> Unit)? = null
 
     /** Called from whichever thread Didomi emits the event on. */
     var onAction: ((ActionType) -> Unit)? = null
@@ -62,6 +67,14 @@ internal class DidomiEventAdapter : EventListener() {
 
     private fun action(event: Event) {
         event.toActionType()?.let { onAction?.invoke(it) }
+    }
+
+    override fun languageUpdated(event: LanguageUpdatedEvent) {
+        onLanguageUpdateDone?.invoke()
+    }
+
+    override fun languageUpdateFailed(event: LanguageUpdateFailedEvent) {
+        onLanguageUpdateDone?.invoke()
     }
 
     override fun error(event: ErrorEvent) {
