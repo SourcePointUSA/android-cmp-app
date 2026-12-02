@@ -2,12 +2,10 @@ package com.sourcepoint.app.v6.di
 
 import android.content.Context
 import com.sourcepoint.app.v6.core.DataProvider
+import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.app.v6.core.create
 import com.sourcepoint.cmplibrary.SpClient
-import com.sourcepoint.cmplibrary.creation.config
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
-import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
-import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SpConfig
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
@@ -60,17 +58,7 @@ val appModule = module {
         }
     }
 
-    single<SpConfig> {
-        config {
-            messLanguage = MessageLanguage.ENGLISH
-
-            // Didomi is required
-            addDidomiConfig(DidomiConfig(
-                apiKey = "eea5ad63-29d4-4552-9dac-2edebe1fe518",
-                noticeId = "BVP3EcHb"
-            ))
-        }
-    }
+    single<SpConfig> { Regulation.GDPR.spConfig() }
 
     single(qualifier = named("prod")) { false }
 
