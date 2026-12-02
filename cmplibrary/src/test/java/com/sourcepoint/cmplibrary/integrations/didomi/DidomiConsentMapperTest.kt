@@ -241,7 +241,7 @@ class DidomiConsentMapperTest {
         updated = "2024-01-01T00:00:00Z",
         gpp = gpp,
         vendors = mapOf("v1" to true, "v2" to false),
-        purposes = mapOf("p1" to true),
+        purposes = mapOf("p1" to true, "p2" to false),
         requiredVendors = listOf(v1, v2, DidomiVendor("nosp")),
         requiredPurposes = purposes,
     )
@@ -507,6 +507,26 @@ class DidomiConsentMapperTest {
         val global = mapper.map(s).globalcmp!!.consent
         assertEquals(listOf("sp-p1"), global.acceptedCategories)
         assertEquals(listOf("sp-p1"), global.categories!!.map { it.id })
+    }
+
+    @Test
+    fun `purposes without a user choice are not reported as rejected`() {
+        val essential = DidomiPurpose("ess", namespaces = DidomiNamespaces("sp-ess"))
+        val base = us()
+        val s = base.copy(requiredPurposes = base.requiredPurposes + essential)
+        val status = mapper.map(s).usNat!!.consent
+        assertEquals(mapper.map(base).usNat!!.consent.categories!!.map { it.id }, status.categories!!.map { it.id })
+        assertFalse(status.categories!!.any { it.id == "sp-ess" })
+        assertEquals(mapper.map(base).usNat!!.consent.consentStatus!!.rejectedAny, status.consentStatus!!.rejectedAny)
+        val global = mapper.map(s.copy(regulation = "custom")).globalcmp!!.consent
+        assertFalse(global.categories!!.any { it.id == "sp-ess" })
+    }
+
+    @Test
+    fun `a custom purpose with a status but no vendor still reports its Sourcepoint id in ccpa rejected categories`() {
+        val s = ccpa(mapOf("v1" to true), mapOf("orphan" to false))
+            .copy(requiredPurposes = listOf(DidomiPurpose("orphan", namespaces = DidomiNamespaces("sp-orphan"))))
+        assertEquals(listOf("sp-orphan"), mapper.map(s).ccpa!!.consent.rejectedCategories)
     }
 
     @Test

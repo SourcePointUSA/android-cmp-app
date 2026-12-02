@@ -79,4 +79,21 @@ class DidomiConsentSourceTest {
         assertTrue(mapped.all { it.namespaces?.sp == null })
         assertNull(mapped.first().namespaces?.sp)
     }
+
+    @Test
+    fun `status purposes no vendor references are added by id`() {
+        val used = Purpose(id = "used", namespaces = Purpose.Namespaces(sp = "sp-used"))
+        val orphan = Purpose(id = "orphan", namespaces = Purpose.Namespaces(sp = "sp-orphan"))
+        val result = DidomiConsentSource.withStatusPurposes(listOf(used), listOf("used", "orphan")) { if (it == "orphan") orphan else used }
+        assertEquals(listOf("used", "orphan"), result.map { it.id })
+    }
+
+    @Test
+    fun `status purposes that cannot be resolved are skipped`() {
+        val used = Purpose(id = "used")
+        val result = DidomiConsentSource.withStatusPurposes(listOf(used), listOf("used", "gone", "boom")) {
+            if (it == "boom") error("not ready") else null
+        }
+        assertEquals(listOf("used"), result.map { it.id })
+    }
 }
