@@ -35,7 +35,8 @@ class DidomiIntegration(
 ) {
 
     private val didomi = Didomi.getInstance()
-    private val consentMapper = DidomiConsentMapper()
+    private val consentSource = DidomiConsentSource(didomi)
+    private val consentMapper = DidomiConsentMapper(consentSource)
     private val eventAdapter = DidomiEventAdapter(spClient, consentMapper)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -64,6 +65,7 @@ class DidomiIntegration(
     fun initialize(application: Application) = onMain {
         if (initialized || disposed) return@onMain
         initialized = true
+        consentSource.attach(application)
 
         // Didomi is a process-wide singleton: only the latest integration may listen to its events
         active?.get()?.takeIf { it !== this }?.dispose()
