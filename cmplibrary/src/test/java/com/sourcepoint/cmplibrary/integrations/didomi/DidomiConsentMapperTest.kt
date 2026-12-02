@@ -490,5 +490,43 @@ class DidomiConsentMapperTest {
         assertNull(global.gpcEnabled)
     }
 
+    @Test
+    fun `us purpose rejection is visible in the status when the purpose has a Sourcepoint id`() {
+        val rejected = us().copy(vendors = mapOf("v1" to true, "v2" to true), purposes = mapOf("p1" to false))
+        val status = mapper.map(rejected).usNat!!.consent.consentStatus!!
+        assertTrue(status.rejectedAny!!)
+        assertFalse(status.consentedToAll!!)
+        val hidden = rejected.copy(requiredPurposes = listOf(DidomiPurpose("p1"), DidomiPurpose("p2")))
+        val hiddenStatus = mapper.map(hidden).usNat!!.consent.consentStatus!!
+        assertFalse(hiddenStatus.rejectedAny!!)
+    }
+
+    @Test
+    fun `globalcmp categories skip purposes without a Sourcepoint id`() {
+        val s = us(gpp = emptyMap()).copy(requiredPurposes = listOf(DidomiPurpose("p1", namespaces = DidomiNamespaces("sp-p1")), DidomiPurpose("p2")))
+        val global = mapper.map(s).globalcmp!!.consent
+        assertEquals(listOf("sp-p1"), global.acceptedCategories)
+        assertEquals(listOf("sp-p1"), global.categories!!.map { it.id })
+    }
+
+    @Test
+    fun `custom regulation reports purposes by Sourcepoint id`() {
+        val s = DidomiConsentSnapshot(
+            regulation = "custom",
+            vendors = mapOf("v1" to true),
+            purposes = mapOf("p1" to true, "p2" to false),
+            requiredVendors = listOf(v1),
+            requiredPurposes = purposes + DidomiPurpose("p3"),
+        )
+        val global = mapper.map(s).globalcmp!!.consent
+        assertEquals(listOf("sp-p1"), global.acceptedCategories)
+        assertEquals(listOf("sp-p1" to true, "sp-p2" to false), global.categories!!.map { it.id to it.consented })
+    }
+
+    @Test
+    fun `gdpr legInt categories are filled with the Sourcepoint ids of enabled legInt purposes`() {
+        assertEquals(listOf("sp-p2"), mapper.map(gdpr()).gdpr!!.consent.acceptedLegIntCategories)
+    }
+
     // endregion
 }
