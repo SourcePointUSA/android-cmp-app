@@ -1,6 +1,8 @@
 package com.sourcepoint.cmplibrary.integrations.didomi
 
+import io.didomi.sdk.Purpose
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,5 +60,40 @@ class DidomiConsentSourceTest {
     @Test
     fun `a listed section without a stored string is omitted`() {
         assertEquals(false, select(stored - "IABGPP_8_String").containsKey("IABGPP_8_String"))
+    }
+
+    @Test
+    fun `purposes carry the Sourcepoint id of their namespaces`() {
+        val mapped = DidomiConsentSource.toSnapshotPurposes(
+            listOf(Purpose(id = "custom", namespaces = Purpose.Namespaces(num = 3, sp = "sp-1")))
+        )
+        assertEquals(listOf(DidomiPurpose("custom", DidomiNamespaces("sp-1"))), mapped)
+    }
+
+    @Test
+    fun `purposes without namespaces or without sp have a null Sourcepoint id`() {
+        val mapped = DidomiConsentSource.toSnapshotPurposes(
+            listOf(Purpose(id = "none"), Purpose(id = "numOnly", namespaces = Purpose.Namespaces(num = 3)))
+        )
+        assertEquals(listOf("none", "numOnly"), mapped.map { it.id })
+        assertTrue(mapped.all { it.namespaces?.sp == null })
+        assertNull(mapped.first().namespaces?.sp)
+    }
+
+    @Test
+    fun `status purposes no vendor references are added by id`() {
+        val used = Purpose(id = "used", namespaces = Purpose.Namespaces(sp = "sp-used"))
+        val orphan = Purpose(id = "orphan", namespaces = Purpose.Namespaces(sp = "sp-orphan"))
+        val result = DidomiConsentSource.withStatusPurposes(listOf(used), listOf("used", "orphan")) { if (it == "orphan") orphan else used }
+        assertEquals(listOf("used", "orphan"), result.map { it.id })
+    }
+
+    @Test
+    fun `status purposes that cannot be resolved are skipped`() {
+        val used = Purpose(id = "used")
+        val result = DidomiConsentSource.withStatusPurposes(listOf(used), listOf("used", "gone", "boom")) {
+            if (it == "boom") error("not ready") else null
+        }
+        assertEquals(listOf("used"), result.map { it.id })
     }
 }

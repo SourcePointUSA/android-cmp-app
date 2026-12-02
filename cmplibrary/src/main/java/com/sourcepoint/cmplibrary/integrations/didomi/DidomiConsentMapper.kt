@@ -106,7 +106,6 @@ internal class DidomiConsentMapper(
             .filter { (id, enabled) -> enabled && vendorLookup[id]?.legIntPurposeIds?.isNotEmpty() == true }
             .mapNotNull { (id, _) -> vendorLookup[id]?.namespaces?.sp }
             .distinct().sorted()
-        // Empty until Didomi Android exposes `namespaces.sp` for purposes (`DidomiPurpose.namespaces` is never populated).
         val acceptedLegIntCategories = s.purposes
             .filter { (id, enabled) -> enabled && id in legIntPurposeIds }
             .mapNotNull { (id, _) -> purposeLookup[id]?.namespaces?.sp }
@@ -265,13 +264,15 @@ internal class DidomiConsentMapper(
         childPmId = null,
     )
 
-    /** In the order of Didomi's required lists. Entries without a Sourcepoint id are skipped. */
+    /** In the order of Didomi's required lists. Entries without a Sourcepoint id (and purposes without a user choice) are skipped. */
     private fun consentables(s: DidomiConsentSnapshot): Pair<List<ConsentableImpl>, List<ConsentableImpl>> {
         val vendors = s.requiredVendors.mapNotNull { v ->
             v.namespaces?.sp?.let { ConsentableImpl(it, s.vendors[v.id] ?: false) }
         }
+        // Essential-only purposes have no user choice (no status entry), they are neither consented nor rejected
         val categories = s.requiredPurposes.mapNotNull { p ->
-            p.namespaces?.sp?.let { ConsentableImpl(it, s.purposes[p.id] ?: false) }
+            val state = s.purposes[p.id] ?: return@mapNotNull null
+            p.namespaces?.sp?.let { ConsentableImpl(it, state) }
         }
         return vendors to categories
     }
