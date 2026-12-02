@@ -117,4 +117,16 @@ class DidomiReportUserActionTest {
         report(pubData = null)
         assertEquals(0, delivered.single().second.pubData.length())
     }
+
+    @Test
+    fun `back dismisses the notice as MSG_CANCEL and the preferences as PM_DISMISS`() {
+        assertEquals(ActionType.MSG_CANCEL, backPressAction(dismissMessageOnBackPress = true, preferencesDisplayed = false))
+        assertEquals(ActionType.PM_DISMISS, backPressAction(dismissMessageOnBackPress = true, preferencesDisplayed = true))
+    }
+
+    @Test
+    fun `back does nothing but get swallowed when the message is not dismissible`() {
+        assertNull(backPressAction(dismissMessageOnBackPress = false, preferencesDisplayed = false))
+        assertNull(backPressAction(dismissMessageOnBackPress = false, preferencesDisplayed = true))
+    }
 }

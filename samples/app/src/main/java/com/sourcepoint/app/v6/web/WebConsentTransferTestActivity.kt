@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.sourcepoint.app.v6.databinding.ActivityWebConsentTransferTestBinding
 import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
 import com.sourcepoint.cmplibrary.model.ConsentAction
 import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
@@ -27,6 +28,7 @@ class WebConsentTransferTestActivity : AppCompatActivity() {
         config {
             messLanguage = MessageLanguage.ENGLISH
             messageTimeout = 3000
+            addDidomiConfig(DidomiConfig(apiKey = "eea5ad63-29d4-4552-9dac-2edebe1fe518", noticeId = "BVP3EcHb"))
         }
     }
 

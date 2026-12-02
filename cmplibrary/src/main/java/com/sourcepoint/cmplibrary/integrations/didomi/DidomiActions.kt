@@ -16,7 +16,7 @@ import org.json.JSONObject
 /**
  * The [ActionType] that a Didomi UI event stands for, `null` for the events that are not user actions of the
  * Sourcepoint model. Didomi has no event for dismissing the notice or the preferences without a choice, so
- * [ActionType.MSG_CANCEL], [ActionType.PM_DISMISS] and [ActionType.CUSTOM] are never produced.
+ * [ActionType.CUSTOM] is never produced, and [ActionType.MSG_CANCEL] and [ActionType.PM_DISMISS] only come from the Back key, see [backPressAction].
  */
 internal fun Event.toActionType(): ActionType? = when (this) {
     is NoticeClickAgreeEvent, is PreferencesClickAgreeToAllEvent -> ActionType.ACCEPT_ALL
@@ -24,6 +24,16 @@ internal fun Event.toActionType(): ActionType? = when (this) {
     is PreferencesClickSaveChoicesEvent -> ActionType.SAVE_AND_EXIT
     is NoticeClickMoreInfoEvent, is NoticeClickViewVendorsEvent -> ActionType.SHOW_OPTIONS
     else -> null
+}
+
+/**
+ * What pressing Back on the displayed UI means: the [ActionType] to report and dismiss the UI with, or `null` when the
+ * client asked for the message not to be dismissible (Back is then swallowed).
+ */
+internal fun backPressAction(dismissMessageOnBackPress: Boolean, preferencesDisplayed: Boolean): ActionType? = when {
+    !dismissMessageOnBackPress -> null
+    preferencesDisplayed -> ActionType.PM_DISMISS
+    else -> ActionType.MSG_CANCEL
 }
 
 /**

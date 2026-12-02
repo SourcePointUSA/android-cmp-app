@@ -9,11 +9,10 @@ import com.sourcepoint.mobile_core.network.responses.MessagesResponse.MessageMet
 
 const val DEFAULT_TIMEOUT = 10000L // in ms
 
-data class SpConfig(
-    @JvmField val messageLanguage: MessageLanguage,
+data class SpConfig @JvmOverloads constructor(
+    @JvmField val didomiConfig: DidomiConfig,
     @JvmField val messageTimeout: Long = DEFAULT_TIMEOUT,
-    @JvmField val spGppConfig: SpGppConfig? = null,
-    @JvmField val didomiConfig: DidomiConfig? = null,
+    @JvmField val messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
 )
 
 enum class MessageType {

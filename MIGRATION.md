@@ -44,7 +44,6 @@ val spConfig = config {
 
 // After
 val spConfig = config {
-    messLanguage = MessageLanguage.ENGLISH          // optional
     addDidomiConfig(
         DidomiConfig(
             apiKey = "<didomi-api-key>",
@@ -52,6 +51,9 @@ val spConfig = config {
         )
     )
 }
+
+// Shorthand for the common case
+val spConfig = config { addDidomiConfig(apiKey = "<didomi-api-key>", noticeId = "<didomi-notice-id>") }
 ```
 
 Java:
@@ -65,14 +67,24 @@ SpConfig spConfig = new SpConfigDataBuilder()
 
 // After
 SpConfig spConfig = new SpConfigDataBuilder()
-    .addDidomiConfig(new DidomiConfig("<didomi-api-key>", "<didomi-notice-id>"))
+    .addDidomiConfig(new DidomiConfig("<didomi-api-key>", "<didomi-notice-id>"))   // or .addDidomiConfig("<didomi-api-key>", "<didomi-notice-id>")
     .build();
 ```
 
+`spConsentLibLazy { ... }` takes the same `config { ... }` block, or `spConfig = ...`:
+
+```kotlin
+val consentLib by spConsentLibLazy {
+    activity = this@MyActivity
+    spClient = mySpClient
+    config { addDidomiConfig(apiKey = "<didomi-api-key>") }
+}
+```
+
 - `accountId`, `propertyId`, `propertyName` and `campaigns` are gone. The Didomi notice decides which regulation applies.
-- `makeConsentLib` and `spConsentLibLazy` throw an `IllegalArgumentException` when `didomiConfig` is missing.
 - `DidomiConfig` takes `apiKey` (required), `noticeId`, `languageCode`, `localConfigurationPath` and `remoteConfigurationUrl` (all optional). Use no local configuration in production: a local config is for development and testing only.
-- The initializer is expected to change again in a future release. Treat `DidomiConfig` as provisional.
+- Validation fails fast with an `IllegalArgumentException` whose message names the field: a blank `apiKey`, or a blank (not `null`) optional value, fails when the `DidomiConfig` is created; a missing `didomiConfig` fails when `config { }` / `SpConfigDataBuilder().build()` runs (and `SpConfig.didomiConfig` is no longer nullable). Errors in `spConsentLibLazy` are thrown on first access of the lazy value.
+- Didomi's other initialization parameters (provider id, country/region override, underage, `sdkPath`/`apiPath`, TV options) are not exposed.
 
 ### Config reference
 
@@ -84,13 +96,39 @@ SpConfig spConfig = new SpConfigDataBuilder()
 | `+CampaignType.X`, `addCampaign(...)`, `SpCampaign`, `TargetingParam` | **Removed** |
 | `CampaignType`, `ConfigOption` and `CampaignType to setOf(...)` | **Removed** |
 | `campaignsEnv`, `addCampaignsEnv(...)`, `CampaignsEnv` | **Removed** |
-| `spGppConfig`, `addGppConfig(...)` | **Ignored** |
+| `spGppConfig`, `addGppConfig(...)`, `SpGppConfig`, `SpGppOptionBinary`, `SpGppOptionTernary` | **Removed**. The MSPA options (covered transaction, opt-out option mode, service provider mode) are configured in the Didomi console, the Android SDK has no parameter for them. |
 | `messLanguage`, `addMessageLanguage(...)` | **Works.** Mapped to a Didomi language code (e.g. `PORTUGUESE_BRAZIL` -> `pt-BR`, `CHINESE_TRADITIONAL` -> `zh-TW`, `SERBIAN_CYRILLIC` -> `sr`) and requested when Didomi initializes. `DidomiConfig.languageCode` takes precedence when set. **Breaking:** the default is now `MessageLanguage.BROWSER_DEFAULT` (new value: device language) instead of `ENGLISH`; set `ENGLISH` to keep forcing English. Didomi applies a language only if it is enabled in the notice: otherwise it keeps its own choice (device language, then the notice's default) without any error. |
 | `messageTimeout`, `addMessageTimeout(...)` | **Works**, see [Timeouts](#timeouts). |
-| `dismissMessageOnBackPress` | **Ignored** for Didomi's view. |
-| `addDidomiConfig(DidomiConfig(...))` | **New, required** |
+| `dismissMessageOnBackPress` (`SpCmpBuilder`, `makeConsentLib(...)`) | **Works** as before, see [Back press](#5-semantic-changes-to-be-aware-of). On the `config { }` builder the property and `dismissMessageOnBackPress(...)` stay as they were: they were never read there. |
+| `addDidomiConfig(DidomiConfig(...))`, `addDidomiConfig(apiKey, noticeId, languageCode)` | **New, required** |
 
-`makeConsentLib(...)` still accepts a `connectionManager`, but it is **Ignored**: Sourcepoint's network layer is no longer used.
+`connectionManager` **Works**, with one difference: it is not checked before the load. Didomi always gets to try first (it may have cached consent or a local configuration), and only when a load or Didomi itself fails while `connectionManager.isConnected` is `false`, the error reported through `SpClient.onError` is a `NoInternetConnectionException` (Didomi's message is its cause) instead of the generic `RenderingAppException`. This applies to initialization errors, the message timeout and errors Didomi reports; it does not apply to a host that is not a `FragmentActivity`. Pass your own `ConnectionManager` with `makeConsentLib(..., connectionManager)` or `SpCmpBuilder.connectionManager`; the default checks the active network of the device. `rejectAll()`, `customConsentGDPR(...)` and `clearLocalData()` report their own errors as before.
+
+#### Breaking changes of the initializer
+
+`SpConfig(...)` is now `SpConfig(didomiConfig, messageTimeout, messageLanguage)` (`@JvmOverloads`): `didomiConfig` is first and not nullable, the others have defaults.
+
+```kotlin
+// Before
+SpConfig(messageLanguage = MessageLanguage.ENGLISH, messageTimeout = 3000, didomiConfig = null)
+// After
+SpConfig(didomiConfig = DidomiConfig(apiKey = "<didomi-api-key>"), messageTimeout = 3000)
+```
+
+```kotlin
+// Before: a config without Didomi built, and makeConsentLib threw
+config { messageTimeout = 3000 }
+// After: build() throws IllegalArgumentException("didomiConfig is required: ...")
+config { messageTimeout = 3000; addDidomiConfig(apiKey = "<didomi-api-key>") }
+```
+
+```kotlin
+// Before: accepted and ignored
+DidomiConfig(apiKey = "")
+// After: IllegalArgumentException("DidomiConfig.apiKey must not be blank")
+```
+
+Together with the removals above (`accountId`, `propertyId`, `propertyName`, campaigns, `campaignsEnv`), these are all the breaking changes of the initializer. `spGppConfig`, `addGppConfig(...)` and the `SpGpp*` types are removed (see the table above).
 
 ## 3. Host Activity must be a `FragmentActivity`
 
@@ -136,7 +174,7 @@ These two are still being refactored. Expect their signatures to change again.
 | `onConsentReady(consent)` | Unchanged | Called when the user's consent changes, and when no UI is needed (before `onSpFinished`). The `SPConsents` payload is mapped from Didomi, see [Consent data](#consent-data). | **Works** |
 | `onSpFinished(consents)` | Unchanged | Called when Didomi's UI is finished, or right after `onConsentReady` when no UI is needed. Same payload. | **Works** |
 | `onError(error)` | Unchanged | Didomi errors arrive as `RenderingAppException(description)`. Timeouts and missing-`FragmentActivity` also arrive here. | **Works** |
-| `onAction(view, consentAction)` | Unchanged | Called on the main thread when the user clicks in Didomi's UI, with the `view` from `onUIReady`. `actionType` is `ACCEPT_ALL` (notice agree, preferences agree to all), `REJECT_ALL` (notice disagree, preferences disagree to all), `SAVE_AND_EXIT` (preferences save) or `SHOW_OPTIONS` (notice "learn more" and "view vendors", approximate: Didomi has no event for the options button itself). `pubData` is the one given to `loadMessage`, `consentLanguage` is the requested language (see the Language row), `messageId` is empty and the other fields are empty or `null`. **The returned action is ignored**: Didomi has already applied the choice, and neither the type nor `pubData` can be changed or sent to a server. `MSG_CANCEL`, `PM_DISMISS` and `CUSTOM` are never produced (Didomi has no signal for dismissing without a choice, or for custom actions). Not called for choices made with `rejectAll()`, nor when no UI view was delivered (e.g. the preferences opened with `loadPrivacyManager`) or after `clearLocalData()`. The order against `onConsentReady` is not guaranteed: Didomi saves asynchronously, the action usually arrives first but may come after. | **Works** (approximate) |
+| `onAction(view, consentAction)` | Unchanged | Called on the main thread when the user clicks in Didomi's UI, with the `view` from `onUIReady`. `actionType` is `ACCEPT_ALL` (notice agree, preferences agree to all), `REJECT_ALL` (notice disagree, preferences disagree to all), `SAVE_AND_EXIT` (preferences save) or `SHOW_OPTIONS` (notice "learn more" and "view vendors", approximate: Didomi has no event for the options button itself). `pubData` is the one given to `loadMessage`, `consentLanguage` is the requested language (see the Language row), `messageId` is empty and the other fields are empty or `null`. **The returned action is ignored**: Didomi has already applied the choice, and neither the type nor `pubData` can be changed or sent to a server. `MSG_CANCEL` (notice) and `PM_DISMISS` (preferences) are only produced by the Back key when `dismissMessageOnBackPress` is `true`, `CUSTOM` never (Didomi has no event for dismissing without a choice, or for custom actions). Not called for choices made with `rejectAll()`, nor when no UI view was delivered (e.g. the preferences opened with `loadPrivacyManager`) or after `clearLocalData()`. The order against `onConsentReady` is not guaranteed: Didomi saves asynchronously, the action usually arrives first but may come after. | **Works** (approximate) |
 | `onNativeMessageReady(...)`, `onMessageReady(...)` | **Removed** | Native messages are no longer supported. | **Removed** |
 | `onNoIntentActivitiesFound(url)` | Unchanged | Never called. | **Ignored** |
 | `onMessageInactivityTimeout()` | Unchanged | Never called. | **Ignored** |
@@ -144,7 +182,7 @@ These two are still being refactored. Expect their signatures to change again.
 **`onAction` limits**
 
 - It runs on the main thread, like every `SpClient` callback.
-- `MSG_CANCEL`, `PM_DISMISS` and `CUSTOM` are never reported: Didomi has no signal for dismissing without a choice or for custom actions.
+- `MSG_CANCEL` and `PM_DISMISS` are only reported when the user presses Back with `dismissMessageOnBackPress` enabled (Didomi has no event for dismissing without a choice); `CUSTOM` is never reported.
 - `SHOW_OPTIONS` is approximate: Didomi has no event for the options button itself, so the notice's "learn more" and "view vendors" clicks stand in for it.
 - Actions from the preferences opened with `loadPrivacyManager` are not reported, because no view is delivered for them.
 - Choices made with `rejectAll()` or `customConsentGDPR(...)` are not reported as actions.
@@ -244,7 +282,7 @@ Didomi owns consent storage. `userConsents()` and `clearAllData()` in `SpUtils` 
 | `authId` | **Works.** Set as Didomi's organization user id (`Didomi.setUser`) once Didomi is ready, which syncs the user's consent across devices. The load waits for the sync (`SyncReadyEvent` or `SyncErrorEvent`, bounded by the message timeout) before deciding whether a notice is needed, so consent given on another device means no notice. If the sync fails the load goes on with the local consent, and the next `loadMessage` with that `authId` tries again. The same `authId` is synced only once: `loadMessage` repeated from `onResume`, even while the sync is running, does not sync again. A different `authId` syncs the new user (Didomi resets the local consent when the user changes and sync is enabled in the notice). A `null` or empty `authId` leaves the current user in place, it does **not** log out: to forget the user use `clearLocalData()` once implemented. A different `authId` passed while a consent UI is displayed is ignored, like any `loadMessage` then. Sync must be enabled in the Didomi console, otherwise the user is set but no consent is applied. |
 | `pubData` | **Works** as data on `onAction`: the `pubData` of the last `loadMessage` that was not ignored is copied into every action reported while that UI is displayed (it is not sent to any server). `loadPrivacyManager` does not take it. |
 | Language | Resolved once: `DidomiConfig.languageCode` if not blank, else `messLanguage` mapped to a Didomi code, else Didomi decides (device language). Passed to Didomi at initialization, or applied with `updateSelectedLanguage` if Didomi was already ready (readiness is held back until Didomi confirms or rejects the change, at most 2 s, so a notice is not shown in the previous language). The language is fixed by the config: it cannot change afterwards. `consentLanguage` on `onAction` is the requested code, which may differ from what Didomi displays when the notice does not enable it. |
-| Back press | `dismissMessageOnBackPress` has no effect on Didomi's view. |
+| Back press | As before. With `dismissMessageOnBackPress = true` (default) the Back key on the consent UI reports `onAction` with `MSG_CANCEL` (notice) or `PM_DISMISS` (preferences) and dismisses it without consent (`onUIFinished`, then `onSpFinished`). With `false` Back is swallowed and the message stays. The returned action is ignored. It is a key listener on the view handed to `onUIReady`, so it only fires while that view has focus (the SDK requests focus after `onUIReady`); if your Activity handles Back before the view does, call `dismissMessage()` yourself. |
 
 ### Rotation and lifecycle
 
@@ -275,4 +313,4 @@ Features that still have to be implemented on top of Didomi:
 - [ ] Refactor `rejectAll` and `loadPrivacyManager` signatures
 - [x] Language handling (`messLanguage` mapped, `DidomiConfig.languageCode` takes precedence)
 - [ ] Android TV
-- [ ] Final initializer
+- [x] Final initializer: `DidomiConfig` validated, `didomiConfig` required and non-null, Sourcepoint-only leftovers deprecated

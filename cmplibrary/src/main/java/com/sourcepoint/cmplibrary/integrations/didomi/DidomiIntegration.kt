@@ -5,12 +5,11 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.LifecycleOwner
 import com.sourcepoint.cmplibrary.SpClient
-import com.sourcepoint.cmplibrary.exception.ConsentLibExceptionK
-import com.sourcepoint.cmplibrary.exception.RenderingAppException
 import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import io.didomi.sdk.Didomi
@@ -35,6 +34,8 @@ class DidomiIntegration(
     private val spClient: SpClient,
     private val messageTimeoutMillis: Long = DEFAULT_MESSAGE_TIMEOUT_MILLIS,
     messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
+    private val isOffline: () -> Boolean = { false },
+    private val dismissMessageOnBackPress: Boolean = true,
 ) {
 
     private val languageCode = resolveDidomiLanguage(config.languageCode, messageLanguage)
@@ -313,7 +314,9 @@ class DidomiIntegration(
                 if (!disposed) {
                     cancelTimeout()
                     currentView = view
+                    view.handleBackPress()
                     spClient.onUIReady(view)
+                    view.post { view.requestFocus() }
                 }
             }
         }
@@ -385,12 +388,37 @@ class DidomiIntegration(
 
     private fun didomiError(type: ErrorType, message: String) {
         val failsInitialization = !isReady && type in INITIALIZATION_ERRORS
-        if (!failsInitialization) return reportError(message)
+        if (!failsInitialization) return reportError(message, networkRelated = true)
 
         // Didomi will never be ready: fail the pending load (which reports the error), or just report it
         initError = message
-        val load = pendingLoad ?: return reportError(message)
+        val load = pendingLoad ?: return reportError(message, networkRelated = true)
         failLoad(load.loadId, message)
+    }
+
+    /** Back on the consent UI dismisses it (reporting the action) or is swallowed, see [dismissMessageOnBackPress]. */
+    private fun View.handleBackPress() {
+        isFocusableInTouchMode = true
+        setOnKeyListener { _, keyCode, event ->
+            if (keyCode != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+            if (event.action == KeyEvent.ACTION_DOWN) onBackPressed()
+            true
+        }
+    }
+
+    private fun onBackPressed() {
+        val preferencesDisplayed = runCatching { didomi.isPreferencesVisible() }.getOrDefault(false)
+        val type = backPressAction(dismissMessageOnBackPress, preferencesDisplayed) ?: return
+        reportUserAction(
+            type = type,
+            view = currentView,
+            pubData = pubData,
+            languageCode = languageCode,
+            isActive = !disposed && !consentWasReset,
+        ) { view, action ->
+            spClient.onAction(view, action)
+        }
+        dismissUi().forEach { Log.w(TAG, it) }
     }
 
     private fun isConsentUIDisplayed(): Boolean =
@@ -442,7 +470,7 @@ class DidomiIntegration(
 
     private fun PendingLoad.fragmentActivityOrFail(): FragmentActivity? =
         (activity as? FragmentActivity) ?: run {
-            failLoad(loadId, "Didomi integration requires a FragmentActivity (e.g. AppCompatActivity)")
+            failLoad(loadId, "Didomi integration requires a FragmentActivity (e.g. AppCompatActivity)", networkRelated = false)
             null
         }
 
@@ -453,20 +481,20 @@ class DidomiIntegration(
         isDecidingMessage = false
     }
 
-    private fun failLoad(failedLoadId: Int, message: String) {
+    private fun failLoad(failedLoadId: Int, message: String, networkRelated: Boolean = true) {
         if (failedLoadId != loadId) return
         // The load is over: anything that comes in for it later is ignored
         loadId++
         pendingLoad = null
         userSync.cancel()
         finishLoad()
-        reportError(message)
+        reportError(message, networkRelated = networkRelated)
     }
 
-    private fun reportError(message: String, cleanData: Boolean = true) {
+    /** [networkRelated] errors are reported as `NoInternetConnectionException` when the device is offline. */
+    private fun reportError(message: String, cleanData: Boolean = true, networkRelated: Boolean = false) {
         if (cleanData && cleanUserDataOnError()) clearLocalData()
-        val error: ConsentLibExceptionK = RenderingAppException(description = message)
-        spClient.onError(error)
+        spClient.onError(errorFor(message, offline = networkRelated && isOffline()))
     }
 
     private fun startTimeout(forLoadId: Int) {

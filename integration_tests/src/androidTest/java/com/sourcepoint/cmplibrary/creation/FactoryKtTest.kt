@@ -15,7 +15,7 @@ class FactoryKtTest {
     private val application = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
     private val activity = mockk<Activity>(relaxed = true).also { every { it.application } returns application }
 
-    private fun spConfig(didomiConfig: DidomiConfig?) = SpConfig(
+    private fun spConfig(didomiConfig: DidomiConfig) = SpConfig(
         messageLanguage = MessageLanguage.ENGLISH,
         messageTimeout = 3000,
         didomiConfig = didomiConfig,
@@ -28,14 +28,5 @@ class FactoryKtTest {
             activity = activity,
             spClient = mockk(relaxed = true)
         ).assertNotNull()
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun makeConsentLibFailsWithoutDidomiConfig() {
-        makeConsentLib(
-            spConfig = spConfig(didomiConfig = null),
-            activity = activity,
-            spClient = mockk(relaxed = true)
-        )
     }
 }

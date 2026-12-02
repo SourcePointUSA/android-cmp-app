@@ -4,14 +4,13 @@ package com.sourcepoint.cmplibrary.creation
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
 import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SpConfig
-import com.sourcepoint.cmplibrary.model.exposed.SpGppConfig
 
 @SpDSL
 class SpConfigDataBuilder {
     var messLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT
     var messageTimeout: Long = 5000
-    var spGppConfig: SpGppConfig? = null
     var didomiConfig: DidomiConfig? = null
+
     var dismissMessageOnBackPress: Boolean = true
 
     fun addMessageLanguage(messLanguage: MessageLanguage) = apply {
@@ -22,24 +21,29 @@ class SpConfigDataBuilder {
         this.messageTimeout = messageTimeout
     }
 
-    fun addGppConfig(spGppConfig: SpGppConfig) = apply {
-        this.spGppConfig = spGppConfig
-    }
-
     fun addDidomiConfig(didomiConfig: DidomiConfig) = apply {
         this.didomiConfig = didomiConfig
     }
+
+    @JvmOverloads
+    fun addDidomiConfig(apiKey: String, noticeId: String? = null, languageCode: String? = null) =
+        addDidomiConfig(DidomiConfig(apiKey = apiKey, noticeId = noticeId, languageCode = languageCode))
 
     fun dismissMessageOnBackPress(dismiss: Boolean) = apply {
         this.dismissMessageOnBackPress = dismiss
     }
 
-    fun build() = SpConfig(
-        messageLanguage = messLanguage,
-        messageTimeout = messageTimeout,
-        spGppConfig = spGppConfig,
-        didomiConfig = didomiConfig,
-    )
+    /** @throws IllegalArgumentException when no [DidomiConfig] was added. */
+    fun build(): SpConfig {
+        val didomiConfig = requireNotNull(didomiConfig) {
+            "didomiConfig is required: add it with `addDidomiConfig(DidomiConfig(apiKey = ...))`"
+        }
+        return SpConfig(
+            didomiConfig = didomiConfig,
+            messageTimeout = messageTimeout,
+            messageLanguage = messLanguage,
+        )
+    }
 }
 
 fun config(dsl: SpConfigDataBuilder.() -> Unit) = SpConfigDataBuilder().apply(dsl).build()
