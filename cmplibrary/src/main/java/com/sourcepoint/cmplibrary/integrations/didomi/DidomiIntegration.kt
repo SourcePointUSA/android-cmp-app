@@ -47,6 +47,8 @@ class DidomiIntegration(
         onError = { reportError(it, cleanData = false) },
     )
 
+    private val pendingCustomConsents = PendingCallbacks<SPConsents>()
+
     /** Whether to wipe Didomi's data when an error is reported to the client (`SpConsentLib.cleanUserDataOnError`). */
     var cleanUserDataOnError: () -> Boolean = { false }
     private var isClearingData = false
@@ -187,21 +189,45 @@ class DidomiIntegration(
         consentActions.rejectAll()
     }
 
-    // TODO: The features below are stubs, to be implemented with Didomi one at a time.
-
+    /**
+     * Grants consent to Sourcepoint vendor and purpose ids on top of the current consent. [success] is called once, on the
+     * main thread, with the resulting consent: after Didomi saved it, or right away when nothing changed. That change is
+     * reported only through [success], [SpClient.onConsentReady] is not called for it. Unknown ids or a Didomi that is
+     * not ready are reported with [SpClient.onError], nothing is changed and [success] is not called.
+     */
     fun customConsentGDPR(
         vendors: List<String>,
         categories: List<String>,
         legIntCategories: List<String>,
         success: (SPConsents?) -> Unit
-    ) = notImplemented("customConsentGDPR")
+    ) = updateCustomConsent(true, vendors, categories, legIntCategories, success)
 
+    /** Same as [customConsentGDPR], to revoke consent. */
     fun deleteCustomConsentTo(
         vendors: List<String>,
         categories: List<String>,
         legIntCategories: List<String>,
         success: (SPConsents?) -> Unit
-    ) = notImplemented("deleteCustomConsentTo")
+    ) = updateCustomConsent(false, vendors, categories, legIntCategories, success)
+
+    private fun updateCustomConsent(
+        grant: Boolean,
+        vendors: List<String>,
+        categories: List<String>,
+        legIntCategories: List<String>,
+        success: (SPConsents?) -> Unit,
+    ) = onMain {
+        if (disposed) return@onMain
+        consentWasReset = false
+        val changed = consentActions.updateCustomConsent(grant, vendors, categories, legIntCategories) ?: return@onMain
+        if (!changed) return@onMain success(getUserConsents())
+
+        val entry = pendingCustomConsents.add { success(it) }
+        // Didomi emits its consent changed event once saved: if it never comes, the consent is reported anyway
+        val timeout = Runnable { pendingCustomConsents.complete(entry, getUserConsents()) }
+        entry.onDone = { mainHandler.removeCallbacks(timeout) }
+        mainHandler.postDelayed(timeout, CUSTOM_CONSENT_TIMEOUT_MILLIS)
+    }
 
     /**
      * Remove all consent and user data from Didomi. Safe at any time: when Didomi is not ready yet the reset is applied
@@ -219,14 +245,12 @@ class DidomiIntegration(
                 currentView = null
             }
             consentWasReset = true
+            // Their change is wiped with the rest, there is no consent to report for it
+            pendingCustomConsents.drain().forEach { reportError("Consent was cleared before the custom consent change was reported", cleanData = false) }
             if (!consentActions.reset()) Log.w(TAG, "Unable to reset Didomi")
         } finally {
             isClearingData = false
         }
-    }
-
-    private fun notImplemented(feature: String) = onMain {
-        if (!disposed) reportError("$feature is not implemented for Didomi yet", cleanData = false)
     }
 
     /**
@@ -261,6 +285,7 @@ class DidomiIntegration(
         eventAdapter.onConsentChanged = null
         eventAdapter.onError = null
         userSync.cancel()
+        pendingCustomConsents.drain()
         runCatching { didomi.removeEventListener(eventAdapter) }
     }
 
@@ -303,6 +328,8 @@ class DidomiIntegration(
         eventAdapter.onConsentChanged = {
             // Changes that happen while deciding the message (e.g. sync or migration) are not user actions
             onMain {
+                // The change of a custom consent call: the client gets it through that call
+                if (!disposed && isReady && !consentWasReset && pendingCustomConsents.completeNext(getUserConsents())) return@onMain
                 if (!disposed && isReady && !isDecidingMessage && !consentWasReset) {
                     spClient.onConsentReady(getUserConsents())
                 }
@@ -439,6 +466,7 @@ class DidomiIntegration(
 
     private companion object {
         const val DEFAULT_MESSAGE_TIMEOUT_MILLIS = 5000L
+        const val CUSTOM_CONSENT_TIMEOUT_MILLIS = 5000L
         const val TAG = "DidomiIntegration"
         val INITIALIZATION_ERRORS = setOf(
             ErrorType.NULL_PROPERTY,

@@ -14,6 +14,16 @@ internal interface DidomiGateway {
 
     /** Safe at any time: when Didomi is not ready yet, it is deferred until initialization. */
     fun reset()
+
+    /** Ids are the ones Didomi's calls take. @throws Exception when Didomi is not ready. */
+    fun requiredVendors(): List<DidomiEntityIds>
+    fun requiredPurposes(): List<DidomiEntityIds>
+
+    /**
+     * Changes the given vendors and purposes on top of the current consent, the rest stays as it is.
+     * @throws Exception when Didomi is not ready. Returns false when nothing changed.
+     */
+    fun commit(changes: CustomConsentChanges): Boolean
 }
 
 /**
@@ -27,6 +37,17 @@ internal class RealDidomiGateway(
     override val isReady: Boolean get() = integrationReady()
     override fun setUserDisagreeToAll() = didomi.setUserDisagreeToAll()
     override fun reset() = didomi.reset()
+
+    // A vendor's public id is the one the transaction takes (without the prefix Didomi uses internally for custom vendors)
+    override fun requiredVendors() = didomi.requiredVendors.map { DidomiEntityIds(it.id, it.namespaces?.sp) }
+    override fun requiredPurposes() = didomi.requiredPurposes.map { DidomiEntityIds(it.id, it.namespaces?.sp) }
+
+    override fun commit(changes: CustomConsentChanges): Boolean = didomi.openCurrentUserStatusTransaction()
+        .enableVendors(*changes.enableVendors.toTypedArray())
+        .disableVendors(*changes.disableVendors.toTypedArray())
+        .enablePurposes(*changes.enablePurposes.toTypedArray())
+        .disablePurposes(*changes.disablePurposes.toTypedArray())
+        .commit()
 }
 
 /**
@@ -49,6 +70,45 @@ internal class DidomiConsentActions(
             return onError("Unable to reject all with Didomi: ${e.message}")
         }
         if (!changed) onConsentUnchanged()
+    }
+
+    /**
+     * Grants or revokes consent to Sourcepoint vendors and purposes (legitimate interest ones included) on top of the
+     * current consent. Didomi decides the legal basis, so a purpose given as either is changed on all the bases it has.
+     * Nothing is changed when any id is unknown to Didomi, that is reported as an error.
+     * @return null when it failed (reported as an error), true when Didomi changed the consent (its consent changed
+     * event follows), false when nothing changed (no event follows).
+     */
+    fun updateCustomConsent(
+        grant: Boolean,
+        vendors: List<String>,
+        categories: List<String>,
+        legIntCategories: List<String>,
+    ): Boolean? {
+        val action = if (grant) "customConsentGDPR" else "deleteCustomConsentTo"
+        if (!didomi.isReady) return onErrorNull("Didomi SDK is not ready: $action was ignored")
+        return try {
+            val vendorIds = resolveSpIds(vendors, didomi.requiredVendors())
+            val purposeIds = resolveSpIds(categories + legIntCategories, didomi.requiredPurposes())
+            val unknown = vendorIds.unknown.map { "vendor $it" } + purposeIds.unknown.map { "purpose $it" }
+            if (unknown.isNotEmpty()) {
+                return onErrorNull("$action: unknown to Didomi, nothing was changed: ${unknown.joinToString()}")
+            }
+            didomi.commit(
+                if (grant) {
+                    CustomConsentChanges(vendorIds.didomiIds, emptySet(), purposeIds.didomiIds, emptySet())
+                } else {
+                    CustomConsentChanges(emptySet(), vendorIds.didomiIds, emptySet(), purposeIds.didomiIds)
+                }
+            )
+        } catch (e: Exception) {
+            onErrorNull("Unable to apply $action with Didomi: ${e.message}")
+        }
+    }
+
+    private fun onErrorNull(message: String): Boolean? {
+        onError(message)
+        return null
     }
 
     /** Never throws. @return false when the reset failed. */
