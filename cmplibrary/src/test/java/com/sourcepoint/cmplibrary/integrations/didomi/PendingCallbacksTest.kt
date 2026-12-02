@@ -44,3 +44,56 @@ class PendingCallbacksTest {
         assertEquals(1, cleaned)
     }
 }
+
+class RouteConsentChangeTest {
+    private val pending = PendingCallbacks<String>()
+    private val success = mutableListOf<String>()
+    private val reported = mutableListOf<String>()
+
+    private fun route(deciding: Boolean = false, uiDisplayed: Boolean = false, consent: String = "c") =
+        routeConsentChange(deciding, uiDisplayed, pending, consent) { reported += it }
+
+    @Test
+    fun `without a pending call the change is reported`() {
+        route()
+        assertEquals(listOf("c"), reported)
+    }
+
+    @Test
+    fun `the change of a custom call completes it and is not reported`() {
+        pending.add { success += it }
+        route()
+        assertEquals(listOf("c"), success)
+        assertTrue(reported.isEmpty())
+    }
+
+    @Test
+    fun `a change while the UI is displayed is reported and the pending call stays`() {
+        pending.add { success += it }
+        route(uiDisplayed = true, consent = "user")
+        assertEquals(listOf("user"), reported)
+        assertTrue(success.isEmpty())
+        // its own event, once the UI is gone, completes it
+        route(consent = "custom")
+        assertEquals(listOf("custom"), success)
+        assertEquals(listOf("user"), reported)
+    }
+
+    @Test
+    fun `a change while deciding a message is silent and does not consume the pending call`() {
+        pending.add { success += it }
+        route(deciding = true)
+        assertTrue(reported.isEmpty())
+        assertTrue(success.isEmpty())
+        route()
+        assertEquals(listOf("c"), success)
+    }
+
+    @Test
+    fun `a second change after the pending call completed is reported`() {
+        pending.add { success += it }
+        route()
+        route(consent = "later")
+        assertEquals(listOf("later"), reported)
+    }
+}
