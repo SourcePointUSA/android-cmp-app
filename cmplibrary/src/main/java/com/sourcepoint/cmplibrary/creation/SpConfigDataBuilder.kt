@@ -8,7 +8,7 @@ import com.sourcepoint.cmplibrary.model.exposed.SpGppConfig
 
 @SpDSL
 class SpConfigDataBuilder {
-    var messLanguage: MessageLanguage = MessageLanguage.ENGLISH
+    var messLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT
     var messageTimeout: Long = 5000
     var spGppConfig: SpGppConfig? = null
     var didomiConfig: DidomiConfig? = null

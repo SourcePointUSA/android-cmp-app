@@ -31,7 +31,7 @@ fun makeConsentLib(
     val didomiConfig = requireNotNull(spConfig.didomiConfig) {
         "SpConfig.didomiConfig is required: add it with `addDidomiConfig(DidomiConfig(apiKey = ...))`"
     }
-    val didomiIntegration = DidomiIntegration(didomiConfig, spClient, spConfig.messageTimeout).also { integration ->
+    val didomiIntegration = DidomiIntegration(didomiConfig, spClient, spConfig.messageTimeout, spConfig.messageLanguage).also { integration ->
         integration.initialize(activity.application)
         integration.disposeWith(activity)
     }

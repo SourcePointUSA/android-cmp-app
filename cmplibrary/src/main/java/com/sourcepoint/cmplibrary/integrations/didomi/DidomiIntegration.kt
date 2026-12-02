@@ -11,6 +11,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.exception.ConsentLibExceptionK
 import com.sourcepoint.cmplibrary.exception.RenderingAppException
+import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import io.didomi.sdk.Didomi
 import io.didomi.sdk.DidomiInitializeParameters
@@ -33,7 +34,10 @@ class DidomiIntegration(
     private val config: DidomiConfig,
     private val spClient: SpClient,
     private val messageTimeoutMillis: Long = DEFAULT_MESSAGE_TIMEOUT_MILLIS,
+    messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
 ) {
+
+    private val languageCode = resolveDidomiLanguage(config.languageCode, messageLanguage)
 
     private val didomi = Didomi.getInstance()
     private val consentSource = DidomiConsentSource(didomi)
@@ -102,7 +106,7 @@ class DidomiIntegration(
         val params = DidomiInitializeParameters(
             apiKey = config.apiKey,
             noticeId = config.noticeId,
-            languageCode = config.languageCode,
+            languageCode = languageCode,
             localConfigurationPath = config.localConfigurationPath,
             remoteConfigurationUrl = config.remoteConfigurationUrl,
             handleConsentUIAutomatically = false // Manual UI mode
@@ -112,7 +116,12 @@ class DidomiIntegration(
         didomi.addEventListener(eventAdapter)
 
         // Initializing again would reset an already ready Didomi (e.g. when the Activity is recreated)
-        if (!didomi.isReady) didomi.initialize(application, params)
+        if (!didomi.isReady) {
+            didomi.initialize(application, params)
+        } else {
+            // Initialization parameters do not apply to a Didomi that is already ready
+            languageCode?.let { runCatching { didomi.updateSelectedLanguage(it) } }
+        }
 
         // Called right away when Didomi is already ready
         didomi.onReady { onMain { didomiReady() } }
@@ -316,7 +325,7 @@ class DidomiIntegration(
                     type = type,
                     view = currentView,
                     pubData = pubData,
-                    languageCode = config.languageCode,
+                    languageCode = languageCode,
                     isActive = !disposed && !consentWasReset,
                 ) { view, action ->
                     // What the client returns is not used: Didomi has already applied the user's choice
