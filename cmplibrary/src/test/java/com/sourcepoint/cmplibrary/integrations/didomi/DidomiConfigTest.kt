@@ -80,4 +80,36 @@ class DidomiConfigTest {
 
         config1.assertEquals(config2)
     }
+
+    private fun failure(block: () -> Unit) = runCatching(block).exceptionOrNull()
+
+    @Test
+    fun `GIVEN a blank apiKey VERIFY it is rejected and the message names the field`() {
+        listOf("", "   ").forEach { apiKey ->
+            val error = failure { DidomiConfig(apiKey = apiKey) }
+
+            (error is IllegalArgumentException).assertEquals(true)
+            error?.message.orEmpty().contains("apiKey").assertEquals(true)
+        }
+    }
+
+    @Test
+    fun `GIVEN a blank optional value VERIFY it is rejected and the message names the field`() {
+        mapOf(
+            "noticeId" to { DidomiConfig("key", noticeId = " ") },
+            "languageCode" to { DidomiConfig("key", languageCode = "") },
+            "localConfigurationPath" to { DidomiConfig("key", localConfigurationPath = "") },
+            "remoteConfigurationUrl" to { DidomiConfig("key", remoteConfigurationUrl = " ") },
+        ).forEach { (field, create) ->
+            val error = failure { create() }
+
+            (error is IllegalArgumentException).assertEquals(true)
+            error?.message.orEmpty().contains(field).assertEquals(true)
+        }
+    }
+
+    @Test
+    fun `GIVEN copy with a blank apiKey VERIFY it is rejected`() {
+        (failure { DidomiConfig("key").copy(apiKey = "") } is IllegalArgumentException).assertEquals(true)
+    }
 }

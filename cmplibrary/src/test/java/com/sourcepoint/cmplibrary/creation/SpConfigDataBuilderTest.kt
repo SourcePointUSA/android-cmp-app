@@ -2,7 +2,6 @@ package com.sourcepoint.cmplibrary.creation
 
 import com.sourcepoint.cmplibrary.assertEquals
 import com.sourcepoint.cmplibrary.assertNotNull
-import com.sourcepoint.cmplibrary.assertNull
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
 import com.sourcepoint.cmplibrary.model.MessageLanguage
 import org.junit.Test
@@ -13,6 +12,7 @@ class SpConfigDataBuilderTest {
         val spConf = config {
             messLanguage = MessageLanguage.SPANISH
             messageTimeout = 3000
+            addDidomiConfig(DidomiConfig(apiKey = "key"))
         }
 
         spConf.run {
@@ -23,7 +23,7 @@ class SpConfigDataBuilderTest {
 
     @Test
     fun `GIVEN an empty DLS config VERIFY the defaults`() {
-        val spConf = config { }
+        val spConf = config { addDidomiConfig(DidomiConfig(apiKey = "key")) }
 
         spConf.run {
             messageLanguage.assertEquals(MessageLanguage.BROWSER_DEFAULT)
@@ -32,8 +32,24 @@ class SpConfigDataBuilderTest {
     }
 
     @Test
-    fun `GIVEN config without Didomi VERIFY didomiConfig is null`() {
-        config { }.didomiConfig.assertNull()
+    fun `GIVEN config without Didomi VERIFY build fails naming didomiConfig`() {
+        val error = runCatching { config { } }.exceptionOrNull()
+
+        (error is IllegalArgumentException).assertEquals(true)
+        error?.message.orEmpty().contains("didomiConfig").assertEquals(true)
+    }
+
+    @Test
+    fun `GIVEN apiKey and noticeId overload VERIFY didomiConfig is built from them`() {
+        val spConf = SpConfigDataBuilder().addDidomiConfig("key", "notice").build()
+
+        spConf.didomiConfig.assertEquals(DidomiConfig(apiKey = "key", noticeId = "notice"))
+    }
+
+    @Test
+    fun `GIVEN apiKey overload with a blank key VERIFY it fails`() {
+        runCatching { SpConfigDataBuilder().addDidomiConfig(" ") }
+            .exceptionOrNull().let { (it is IllegalArgumentException).assertEquals(true) }
     }
 
     @Test

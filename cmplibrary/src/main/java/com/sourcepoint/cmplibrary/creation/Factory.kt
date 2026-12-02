@@ -24,14 +24,16 @@ fun makeConsentLib(
     spClient: SpClient,
     dismissMessageOnBackPress: Boolean = true,
     hideAppsViewsFromAccessibilityWhileMessageIsDisplayed: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") // Sourcepoint's network is no longer used, kept for source compatibility
     connectionManager: ConnectionManager = ConnectionManagerImpl(activity.applicationContext),
 ): SpConsentLib {
-    // Didomi is the engine behind consent collection, UI and storage, so its config is required
-    val didomiConfig = requireNotNull(spConfig.didomiConfig) {
-        "SpConfig.didomiConfig is required: add it with `addDidomiConfig(DidomiConfig(apiKey = ...))`"
-    }
-    val didomiIntegration = DidomiIntegration(didomiConfig, spClient, spConfig.messageTimeout, spConfig.messageLanguage).also { integration ->
+    val didomiIntegration = DidomiIntegration(
+        config = spConfig.didomiConfig,
+        spClient = spClient,
+        messageTimeoutMillis = spConfig.messageTimeout,
+        messageLanguage = spConfig.messageLanguage,
+        isOffline = { !connectionManager.isConnected },
+        dismissMessageOnBackPress = dismissMessageOnBackPress,
+    ).also { integration ->
         integration.initialize(activity.application)
         integration.disposeWith(activity)
     }
