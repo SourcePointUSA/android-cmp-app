@@ -267,7 +267,7 @@ Known gaps:
 
 ### Storage
 
-Didomi owns consent storage. `SpUtils.userConsents()` returns the consent Didomi holds, mapped like `SpConsentLib.getUserConsents()` (every campaign is `null` until Didomi is ready; Sourcepoint's old state is no longer read). `SpUtils.clearAllData()` resets Didomi (through the live `SpConsentLib`, which also dismisses a displayed consent UI; when Didomi is not ready yet the reset is applied at its initialization), clears Sourcepoint's former local state and removes the `IABTCF_*`, `IABGPP_*` and `IABUSPrivacy_String` keys (Didomi never clears the GPP ones). It is safe from any thread; each step runs even if another fails, and failures are only logged. The context overloads stay deprecated.
+Didomi owns consent storage. `SpUtils.userConsents()` returns the consent Didomi holds, mapped like `SpConsentLib.getUserConsents()` (every campaign is `null` until Didomi is ready; Sourcepoint's old state is no longer read). `SpUtils.clearAllData()` resets Didomi (through the live `SpConsentLib`, which also dismisses a displayed consent UI; when Didomi is not ready yet the reset is applied at its initialization), clears Sourcepoint's former local state and removes the `IABTCF_*`, `IABGPP_*` and `IABUSPrivacy_String` keys (Didomi never clears the GPP ones). It is safe from any thread (Didomi is reset on the main thread and a background caller waits for it, at most 3 seconds, before the other wipes run; a `SpConsentLib` that was disposed is not used, Didomi alone is reset); each step runs even if another fails, and failures, including a refused Didomi reset, are only logged. The context overloads stay deprecated.
 
 ### Google Consent Mode
 
