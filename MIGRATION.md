@@ -267,7 +267,7 @@ Known gaps:
 
 ### Storage
 
-Didomi owns consent storage. `userConsents()` and `clearAllData()` in `SpUtils` still read and clear **Sourcepoint's** old state, not Didomi's, until they are migrated.
+Didomi owns consent storage. `SpUtils.userConsents()` returns the consent Didomi holds, mapped like `SpConsentLib.getUserConsents()` (every campaign is `null` until Didomi is ready; Sourcepoint's old state is no longer read). `SpUtils.clearAllData()` resets Didomi (through the live `SpConsentLib`, which also dismisses a displayed consent UI; when Didomi is not ready yet the reset is applied at its initialization), clears Sourcepoint's former local state and removes the `IABTCF_*`, `IABGPP_*` and `IABUSPrivacy_String` keys (Didomi never clears the GPP ones). It is safe from any thread (Didomi is reset on the main thread and a background caller waits for it, at most 3 seconds, before the other wipes run; a `SpConsentLib` that was disposed is not used, Didomi alone is reset); each step runs even if another fails, and failures, including a refused Didomi reset, are only logged. The context overloads stay deprecated.
 
 ### Google Consent Mode
 
@@ -305,7 +305,7 @@ Features that still have to be implemented on top of Didomi:
 - [x] `rejectAll()`
 - [x] `customConsentGDPR(...)` / `deleteCustomConsentTo(...)`
 - [x] `clearLocalData()` backed by Didomi
-- [ ] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (they still read and clear Sourcepoint's old state)
+- [x] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (the Didomi singleton wiring is compile-checked only, not run on a device)
 - [x] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them. `accepted*` lists are distinct and sorted
 - [x] `onAction(...)`: click events mapped to `ACCEPT_ALL`, `REJECT_ALL`, `SAVE_AND_EXIT`, `SHOW_OPTIONS` (approximate). Dismissal and custom actions have no Didomi signal
 - [x] `authId`

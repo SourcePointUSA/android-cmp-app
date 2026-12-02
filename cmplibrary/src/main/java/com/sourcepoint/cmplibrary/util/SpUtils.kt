@@ -2,27 +2,29 @@
 package com.sourcepoint.cmplibrary.util
 
 import android.content.Context
+import android.util.Log
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiLocalData
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
-import com.sourcepoint.mobile_core.models.consents.SPUserData
-import com.sourcepoint.mobile_core.storage.Repository
 
 @Deprecated("Use userConsents() instead.", ReplaceWith("userConsents()"))
-fun userConsents(context: Context) = userConsents()
+fun userConsents(context: Context) = DidomiLocalData.userConsents(context)
 
-fun userConsents(): SPConsents {
-    val state = Repository().state
-    return SPConsents(
-        core = SPUserData(
-            gdpr = SPUserData.SPConsent(consents = state?.gdpr?.consents),
-            usnat = SPUserData.SPConsent(consents = state?.usNat?.consents),
-            ccpa = SPUserData.SPConsent(consents = state?.ccpa?.consents),
-            globalcmp = SPUserData.SPConsent(consents = state?.globalcmp?.consents),
-            preferences = SPUserData.SPConsent(consents = state?.preferences?.consents)
-        )
-    )
-}
+/**
+ * The consent Didomi currently holds. Every campaign is `null` until Didomi is ready (initialized by `makeConsentLib`
+ * and `loadMessage` or its ready event has run), nothing is read from older Sourcepoint storage.
+ */
+fun userConsents(): SPConsents = DidomiLocalData.userConsents()
 
 @Deprecated("Use clearAllData() instead.", ReplaceWith("clearAllData()"))
-fun clearAllData(context: Context) = clearAllData()
+fun clearAllData(context: Context) = clearAll(context)
 
-fun clearAllData() = Repository().clear()
+/**
+ * Removes the consent and user data of Didomi, Sourcepoint's former local state and the IAB keys (`IABTCF_*`,
+ * `IABGPP_*`, `IABUSPrivacy_String`). Safe from any thread and at any time: when Didomi is not ready yet, it wipes its
+ * data during its initialization, and the rest is cleared right away. A displayed consent UI is dismissed.
+ */
+fun clearAllData() = clearAll(null)
+
+private fun clearAll(context: Context?) {
+    DidomiLocalData.clearAll(context).forEach { Log.w("SpUtils", "clearAllData: $it") }
+}

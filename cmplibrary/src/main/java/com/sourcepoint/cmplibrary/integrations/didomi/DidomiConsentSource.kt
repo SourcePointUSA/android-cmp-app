@@ -22,6 +22,10 @@ internal class DidomiConsentSource(
         prefs = application.getSharedPreferences("${application.packageName}_preferences", Context.MODE_PRIVATE)
     }
 
+    fun attach(preferences: SharedPreferences) {
+        prefs = preferences
+    }
+
     override fun snapshot(): DidomiConsentSnapshot? {
         // Every Didomi getter throws DidomiNotReadyException before it is ready
         if (!didomi.isReady) return null

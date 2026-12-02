@@ -36,7 +36,7 @@ class DidomiIntegration(
     messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
     private val isOffline: () -> Boolean = { false },
     private val dismissMessageOnBackPress: Boolean = true,
-) {
+) : ResettableConsent {
 
     private val languageCode = resolveDidomiLanguage(config.languageCode, messageLanguage)
 
@@ -67,6 +67,7 @@ class DidomiIntegration(
     private var pubData: JSONObject? = null
     private var initialized = false
     private var disposed = false
+    override val isDisposed: Boolean get() = disposed
     private var isReady = false
 
     // Set by clearLocalData: consent events and flow completions that come in afterwards belong to the wiped consent.
@@ -104,8 +105,9 @@ class DidomiIntegration(
         consentSource.attach(application)
 
         // Didomi is a process-wide singleton: only the latest integration may listen to its events
-        active?.get()?.takeIf { it !== this }?.dispose()
-        active = WeakReference(this)
+        DidomiLocalData.activeIntegration?.get()?.takeIf { it !== this }?.dispose()
+        DidomiLocalData.activeIntegration = WeakReference(this)
+        DidomiLocalData.rememberContext(application)
 
         val params = DidomiInitializeParameters(
             apiKey = config.apiKey,
@@ -249,8 +251,11 @@ class DidomiIntegration(
      * by Didomi during its initialization. Didomi stays ready (no re-initialization), so the next [loadMessage] asks
      * for consent again. A displayed consent UI is dismissed first, as it would show stale data.
      */
-    fun clearLocalData() = onMain {
-        if (disposed || isClearingData) return@onMain
+    fun clearLocalData() = onMain { resetLocalData() }
+
+    /** Must run on the main thread. False when nothing was reset (disposed, already resetting or Didomi refused). */
+    override fun resetLocalData(): Boolean {
+        if (disposed || isClearingData) return false
         isClearingData = true
         try {
             if (isReady) {
@@ -262,7 +267,9 @@ class DidomiIntegration(
             consentWasReset = true
             // Their change is wiped with the rest, there is no consent to report for it
             pendingCustomConsents.drain().forEach { reportError("Consent was cleared before the custom consent change was reported", cleanData = false) }
-            if (!consentActions.reset()) Log.w(TAG, "Unable to reset Didomi")
+            val reset = consentActions.reset()
+            if (!reset) Log.w(TAG, "Unable to reset Didomi")
+            return reset
         } finally {
             isClearingData = false
         }
@@ -288,6 +295,7 @@ class DidomiIntegration(
     fun dispose() = onMain {
         if (disposed) return@onMain
         disposed = true
+        DidomiLocalData.release(this)
         cancelTimeout()
         mainHandler.removeCallbacks(languageTimeout)
         loadId++
@@ -526,8 +534,5 @@ class DidomiIntegration(
             ErrorType.INVALID_API_KEY,
             ErrorType.INITIALIZATION_ERROR,
         )
-
-        // Main thread only
-        var active: WeakReference<DidomiIntegration>? = null
     }
 }
