@@ -468,7 +468,7 @@ class DidomiConsentMapperTest {
     }
 
     @Test
-    fun `accepted special features are empty like on iOS`() {
+    fun `accepted special features are always empty`() {
         val snapshot = gdpr().copy(iabStorage = mapOf("IABTCF_SpecialFeaturesOptIns" to "11"))
         assertTrue(mapper.map(snapshot).gdpr!!.consent.acceptedSpecialFeatures.isEmpty())
     }

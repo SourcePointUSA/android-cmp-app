@@ -26,7 +26,7 @@ internal class DidomiConsentSource(
         if (!didomi.isReady) return null
         return runCatching {
             val status = didomi.currentUserStatus
-            // Same precedence as iOS: the currently applicable regulation first, the stored status regulation as fallback
+            // The currently applicable regulation first, the stored status regulation as fallback
             val configuration = didomi.applicableRegulationConfiguration ?: status.regulationConfiguration
             val regulation = if (status.regulation == Regulation.CUSTOM) "custom" else status.regulation.value.lowercase()
             DidomiConsentSnapshot(

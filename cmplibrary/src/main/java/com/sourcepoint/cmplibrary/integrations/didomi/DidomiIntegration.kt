@@ -172,7 +172,7 @@ class DidomiIntegration(
     }
 
     /**
-     * Reject all purposes and vendors through Didomi. Like on iOS the UI, if any, is left alone.
+     * Reject all purposes and vendors through Didomi. The UI, if any, is left alone.
      * The client hears back through [SpClient.onConsentReady], from Didomi's consent changed event (or right away when
      * the consent was already rejected). Reports an error when Didomi is not ready, nothing is queued.
      */

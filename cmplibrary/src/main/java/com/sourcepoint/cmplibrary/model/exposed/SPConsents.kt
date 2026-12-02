@@ -82,16 +82,16 @@ interface GDPRConsent {
     /** When this consent profile expires (ISO-8601 instant), `null` when unknown. Core: `expirationDate`. */
     val expirationDate: String? get() = null
 
-    /** Ids of the vendors that were accepted. Core: `vendors`, iOS: `acceptedVendors`. */
+    /** Ids of the vendors that were accepted. Core: `vendors`. */
     val acceptedVendors: List<String> get() = emptyList()
 
-    /** Ids of the vendors that were accepted by legitimate interest. Core: `legIntVendors`, iOS: `acceptedLegIntVendors`. */
+    /** Ids of the vendors that were accepted by legitimate interest. Core: `legIntVendors`. */
     val acceptedLegIntVendors: List<String> get() = emptyList()
 
-    /** Ids of the categories (purposes) that were accepted by legitimate interest. Core: `legIntCategories`, iOS: `acceptedLegIntCategories`. */
+    /** Ids of the categories (purposes) that were accepted by legitimate interest. Core: `legIntCategories`. */
     val acceptedLegIntCategories: List<String> get() = emptyList()
 
-    /** Ids of the special features that were accepted. Core: `specialFeatures`, iOS: `acceptedSpecialFeatures`. */
+    /** Ids of the special features that were accepted. Core: `specialFeatures`. */
     val acceptedSpecialFeatures: List<String> get() = emptyList()
 }
 
