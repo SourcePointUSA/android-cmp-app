@@ -166,3 +166,40 @@ class DidomiConsentActionsTest {
         assertTrue(errors.single().contains("boom"))
     }
 }
+
+class RejectAllFlowTest {
+    @Test
+    fun `an unchanged reject all is reported when idle`() {
+        var reported = 0
+        reportUnchangedConsent(disposed = false, isDecidingMessage = false) { reported++ }
+        assertEquals(1, reported)
+    }
+
+    @Test
+    fun `an unchanged reject all is not reported while a load is deciding`() {
+        var reported = 0
+        reportUnchangedConsent(disposed = false, isDecidingMessage = true) { reported++ }
+        assertEquals(0, reported)
+    }
+
+    @Test
+    fun `an unchanged reject all is not reported once disposed`() {
+        var reported = 0
+        reportUnchangedConsent(disposed = true, isDecidingMessage = false) { reported++ }
+        assertEquals(0, reported)
+    }
+
+    @Test
+    fun `rejectAll clears the reset flag before rejecting`() {
+        val order = mutableListOf<String>()
+        startRejectAll(disposed = false, clearReset = { order += "clear" }, rejectAll = { order += "reject" })
+        assertEquals(listOf("clear", "reject"), order)
+    }
+
+    @Test
+    fun `rejectAll does nothing once disposed`() {
+        val order = mutableListOf<String>()
+        startRejectAll(disposed = true, clearReset = { order += "clear" }, rejectAll = { order += "reject" })
+        assertTrue(order.isEmpty())
+    }
+}
