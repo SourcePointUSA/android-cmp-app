@@ -18,7 +18,10 @@ import com.sourcepoint.cmplibrary.model.exposed.SpUsNatConsent
 import com.sourcepoint.cmplibrary.model.exposed.UsNatConsentInternal
 import com.sourcepoint.cmplibrary.model.exposed.UsNatStatuses
 import kotlinx.datetime.Clock
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 
 /**
  * Maps Didomi's user status to Sourcepoint's [SPConsents], mirroring the iOS `DidomiUserStatus.toSourcepoint()`.
@@ -92,6 +95,23 @@ internal class DidomiConsentMapper(
             .mapNotNull { (id, _) -> purposeSpId(purposeLookup, id) }
             .distinct().sorted()
 
+        // Same rules as iOS (`AcceptedVendorsBuilder` / `AcceptedCategoriesBuilder`): only enabled entries, and entries
+        // without a Sourcepoint id are dropped (never a Didomi id), so these lists stay in the Sourcepoint id space.
+        // Lists are distinct and sorted so the order does not depend on the Didomi map order.
+        val acceptedVendors = s.vendors
+            .filter { (id, enabled) -> enabled && vendorLookup[id]?.purposeIds?.isNotEmpty() == true }
+            .mapNotNull { (id, _) -> vendorLookup[id]?.namespaces?.sp }
+            .distinct().sorted()
+        val acceptedLegIntVendors = s.vendors
+            .filter { (id, enabled) -> enabled && vendorLookup[id]?.legIntPurposeIds?.isNotEmpty() == true }
+            .mapNotNull { (id, _) -> vendorLookup[id]?.namespaces?.sp }
+            .distinct().sorted()
+        // Empty until Didomi Android exposes `namespaces.sp` for purposes (`DidomiPurpose.namespaces` is never populated).
+        val acceptedLegIntCategories = s.purposes
+            .filter { (id, enabled) -> enabled && id in legIntPurposeIds }
+            .mapNotNull { (id, _) -> purposeLookup[id]?.namespaces?.sp }
+            .distinct().sorted()
+
         val vendorStates = s.vendors.values.toList()
         val legIntVendorStates = s.vendors.filter { (id, _) -> vendorLookup[id]?.legIntPurposeIds?.isNotEmpty() == true }.values.toList()
         val purposeStates = s.purposes.filter { (id, _) -> id in consentPurposeIds }.values.toList()
@@ -127,6 +147,11 @@ internal class DidomiConsentMapper(
             applies = true,
             consentStatus = status,
             googleConsentMode = null, // Didomi pushes Google Consent Mode to Firebase itself
+            expirationDate = expiration(s.created),
+            acceptedVendors = acceptedVendors,
+            acceptedLegIntVendors = acceptedLegIntVendors,
+            acceptedLegIntCategories = acceptedLegIntCategories,
+            acceptedSpecialFeatures = emptyList(), // like iOS: Didomi has no per-special-feature status in the user status
         )
     }
 
@@ -171,6 +196,8 @@ internal class DidomiConsentMapper(
             status = status,
             uspstring = usp ?: DEFAULT_USP,
             applies = true,
+            dateCreated = date(s.created),
+            expirationDate = expiration(s.created),
             signedLspa = usp != null && usp.length == 4 && usp.last() == 'Y',
         )
     }
@@ -191,6 +218,7 @@ internal class DidomiConsentMapper(
                 s.gpp["IABGPP_${id}_String"]?.let { USNatConsentData.ConsentString(id, name, it) }
             },
             dateCreated = date(s.created),
+            expirationDate = expiration(s.created),
             vendors = vendors,
             categories = categories,
             uuid = s.userId.ifEmpty { null },
@@ -212,6 +240,8 @@ internal class DidomiConsentMapper(
         return GlobalCmpConsentInternal(
             applies = true,
             dateCreated = usnat.dateCreated,
+            expirationDate = usnat.expirationDate,
+            acceptedCategories = usnat.categories.filter { it.consented }.map { it.id },
             vendors = usnat.vendors,
             categories = usnat.categories,
             uuid = usnat.uuid,
@@ -273,6 +303,10 @@ internal class DidomiConsentMapper(
     /** Section ids in `IABGPP_HDR_Sections` (underscore separated), in stored order. */
     private fun sectionIds(s: DidomiConsentSnapshot): List<Int> =
         s.gpp["IABGPP_HDR_Sections"].orEmpty().split("_").mapNotNull { it.toIntOrNull() }
+
+    /** Same rule as iOS (`SPDate.anYearFrom(dateCreated)`) and core (`inOneYear()`): one year after creation. */
+    private fun expiration(created: String): String? =
+        date(created)?.let { Instant.parse(it).plus(1, DateTimeUnit.YEAR, TimeZone.UTC).toString() }
 
     // endregion
 
