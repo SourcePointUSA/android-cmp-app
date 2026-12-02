@@ -53,7 +53,10 @@ enum class MessageLanguage(val value: String) {
     TURKISH("tr"),
     UKRAINIAN("uk"),
     VIETNAMESE("vi"),
-    WELSH("cy");
+    WELSH("cy"),
+
+    /** No language is requested: the device language is used. */
+    BROWSER_DEFAULT("");
 
     fun toCore() = SPMessageLanguage.entries.find {
         it.shortCode.uppercase() == value.uppercase()

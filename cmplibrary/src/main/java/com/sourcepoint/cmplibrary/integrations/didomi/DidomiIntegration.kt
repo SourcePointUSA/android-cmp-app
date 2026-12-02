@@ -11,6 +11,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.exception.ConsentLibExceptionK
 import com.sourcepoint.cmplibrary.exception.RenderingAppException
+import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import io.didomi.sdk.Didomi
 import io.didomi.sdk.DidomiInitializeParameters
@@ -33,7 +34,10 @@ class DidomiIntegration(
     private val config: DidomiConfig,
     private val spClient: SpClient,
     private val messageTimeoutMillis: Long = DEFAULT_MESSAGE_TIMEOUT_MILLIS,
+    messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
 ) {
+
+    private val languageCode = resolveDidomiLanguage(config.languageCode, messageLanguage)
 
     private val didomi = Didomi.getInstance()
     private val consentSource = DidomiConsentSource(didomi)
@@ -48,6 +52,9 @@ class DidomiIntegration(
     )
 
     private val pendingCustomConsents = PendingCallbacks<SPConsents>()
+    private val languageUpdate = LanguageUpdateGate()
+    // A failed update keeps Didomi's language, which is no reason to block the notice for good
+    private val languageTimeout = Runnable { languageUpdateDone() }
 
     /** Whether to wipe Didomi's data when an error is reported to the client (`SpConsentLib.cleanUserDataOnError`). */
     var cleanUserDataOnError: () -> Boolean = { false }
@@ -102,7 +109,7 @@ class DidomiIntegration(
         val params = DidomiInitializeParameters(
             apiKey = config.apiKey,
             noticeId = config.noticeId,
-            languageCode = config.languageCode,
+            languageCode = languageCode,
             localConfigurationPath = config.localConfigurationPath,
             remoteConfigurationUrl = config.remoteConfigurationUrl,
             handleConsentUIAutomatically = false // Manual UI mode
@@ -112,7 +119,16 @@ class DidomiIntegration(
         didomi.addEventListener(eventAdapter)
 
         // Initializing again would reset an already ready Didomi (e.g. when the Activity is recreated)
-        if (!didomi.isReady) didomi.initialize(application, params)
+        if (!didomi.isReady) {
+            didomi.initialize(application, params)
+        } else {
+            // Initialization parameters do not apply to a Didomi that is already ready
+            languageCode?.let { code ->
+                if (languageUpdate.begin { didomi.updateSelectedLanguage(code) }) {
+                    mainHandler.postDelayed(languageTimeout, LANGUAGE_UPDATE_TIMEOUT_MILLIS)
+                }
+            }
+        }
 
         // Called right away when Didomi is already ready
         didomi.onReady { onMain { didomiReady() } }
@@ -274,6 +290,7 @@ class DidomiIntegration(
         if (disposed) return@onMain
         disposed = true
         cancelTimeout()
+        mainHandler.removeCallbacks(languageTimeout)
         loadId++
         pendingLoad = null
         isDecidingMessage = false
@@ -284,6 +301,7 @@ class DidomiIntegration(
         eventAdapter.onConsentUIFinished = null
         eventAdapter.onConsentChanged = null
         eventAdapter.onError = null
+        eventAdapter.onLanguageUpdateDone = null
         userSync.cancel()
         pendingCustomConsents.drain()
         runCatching { didomi.removeEventListener(eventAdapter) }
@@ -316,7 +334,7 @@ class DidomiIntegration(
                     type = type,
                     view = currentView,
                     pubData = pubData,
-                    languageCode = config.languageCode,
+                    languageCode = languageCode,
                     isActive = !disposed && !consentWasReset,
                 ) { view, action ->
                     // What the client returns is not used: Didomi has already applied the user's choice
@@ -336,6 +354,8 @@ class DidomiIntegration(
             }
         }
 
+        eventAdapter.onLanguageUpdateDone = { onMain { if (!disposed) languageUpdateDone() } }
+
         eventAdapter.onError = { type, message -> onMain { if (!disposed) didomiError(type, message) } }
     }
 
@@ -348,8 +368,13 @@ class DidomiIntegration(
         return PendingLoad(loadId, activity, authId = authId)
     }
 
+    private fun languageUpdateDone() {
+        mainHandler.removeCallbacks(languageTimeout)
+        if (languageUpdate.end()) didomiReady()
+    }
+
     private fun didomiReady() {
-        if (disposed) return
+        if (disposed || languageUpdate.isPending) return
         isReady = true
         initError = null
         val load = pendingLoad ?: return
@@ -467,6 +492,7 @@ class DidomiIntegration(
     private companion object {
         const val DEFAULT_MESSAGE_TIMEOUT_MILLIS = 5000L
         const val CUSTOM_CONSENT_TIMEOUT_MILLIS = 5000L
+        const val LANGUAGE_UPDATE_TIMEOUT_MILLIS = 2000L
         const val TAG = "DidomiIntegration"
         val INITIALIZATION_ERRORS = setOf(
             ErrorType.NULL_PROPERTY,
