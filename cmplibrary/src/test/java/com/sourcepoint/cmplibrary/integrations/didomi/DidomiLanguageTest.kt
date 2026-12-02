@@ -62,3 +62,36 @@ class DidomiLanguageTest {
         resolveDidomiLanguage(" en ", MessageLanguage.BROWSER_DEFAULT).assertEquals("en")
     }
 }
+
+class LanguageUpdateGateTest {
+
+    @Test
+    fun `GIVEN a request that is accepted VERIFY the gate waits until it ends`() {
+        val gate = LanguageUpdateGate()
+        gate.begin { }.assertEquals(true)
+        gate.isPending.assertEquals(true)
+        gate.end().assertEquals(true)
+        gate.isPending.assertEquals(false)
+    }
+
+    @Test
+    fun `GIVEN a request that throws VERIFY nothing is awaited`() {
+        val gate = LanguageUpdateGate()
+        gate.begin { error("Didomi is not ready") }.assertEquals(false)
+        gate.isPending.assertEquals(false)
+        gate.end().assertEquals(false)
+    }
+
+    @Test
+    fun `GIVEN both the event and the timeout VERIFY only the first one resumes`() {
+        val gate = LanguageUpdateGate()
+        gate.begin { }
+        gate.end().assertEquals(true)
+        gate.end().assertEquals(false)
+    }
+
+    @Test
+    fun `GIVEN no request VERIFY ending is a no-op`() {
+        LanguageUpdateGate().end().assertEquals(false)
+    }
+}
