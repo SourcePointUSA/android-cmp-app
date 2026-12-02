@@ -85,7 +85,7 @@ SpConfig spConfig = new SpConfigDataBuilder()
 | `CampaignType`, `ConfigOption` and `CampaignType to setOf(...)` | **Removed** |
 | `campaignsEnv`, `addCampaignsEnv(...)`, `CampaignsEnv` | **Removed** |
 | `spGppConfig`, `addGppConfig(...)` | **Ignored** |
-| `messLanguage`, `addMessageLanguage(...)` | **Ignored.** Use `DidomiConfig.languageCode` (`null` = device language). |
+| `messLanguage`, `addMessageLanguage(...)` | **Works.** Mapped to a Didomi language code (e.g. `PORTUGUESE_BRAZIL` -> `pt-BR`, `CHINESE_TRADITIONAL` -> `zh-TW`, `SERBIAN_CYRILLIC` -> `sr`) and requested when Didomi initializes. `DidomiConfig.languageCode` takes precedence when set. **Breaking:** the default is now `MessageLanguage.BROWSER_DEFAULT` (new value: device language) instead of `ENGLISH`; set `ENGLISH` to keep forcing English. Didomi applies a language only if it is enabled in the notice: otherwise it keeps its own choice (device language, then the notice's default) without any error. |
 | `messageTimeout`, `addMessageTimeout(...)` | **Works**, see [Timeouts](#timeouts). |
 | `dismissMessageOnBackPress` | **Ignored** for Didomi's view. |
 | `addDidomiConfig(DidomiConfig(...))` | **New, required** |
@@ -243,7 +243,7 @@ Didomi owns consent storage. `userConsents()` and `clearAllData()` in `SpUtils` 
 | OTT / Android TV messages (`MessageType.OTT`, `LEGACY_OTT`) | **No longer supported.** `messageType` is ignored. |
 | `authId` | **Works.** Set as Didomi's organization user id (`Didomi.setUser`) once Didomi is ready, which syncs the user's consent across devices. The load waits for the sync (`SyncReadyEvent` or `SyncErrorEvent`, bounded by the message timeout) before deciding whether a notice is needed, so consent given on another device means no notice. If the sync fails the load goes on with the local consent, and the next `loadMessage` with that `authId` tries again. The same `authId` is synced only once: `loadMessage` repeated from `onResume`, even while the sync is running, does not sync again. A different `authId` syncs the new user (Didomi resets the local consent when the user changes and sync is enabled in the notice). A `null` or empty `authId` leaves the current user in place, it does **not** log out: to forget the user use `clearLocalData()` once implemented. A different `authId` passed while a consent UI is displayed is ignored, like any `loadMessage` then. Sync must be enabled in the Didomi console, otherwise the user is set but no consent is applied. |
 | `pubData` | **Works** as data on `onAction`: the `pubData` of the last `loadMessage` that was not ignored is copied into every action reported while that UI is displayed (it is not sent to any server). `loadPrivacyManager` does not take it. |
-| Language | Set once from `DidomiConfig.languageCode`. |
+| Language | Resolved once: `DidomiConfig.languageCode` if not blank, else `messLanguage` mapped to a Didomi code, else Didomi decides (device language). Passed to Didomi at initialization, or applied with `updateSelectedLanguage` if Didomi was already ready. The language is fixed by the config: it cannot change afterwards. `consentLanguage` on `onAction` is the requested code, which may differ from what Didomi displays when the notice does not enable it. |
 | Back press | `dismissMessageOnBackPress` has no effect on Didomi's view. |
 
 ### Rotation and lifecycle
@@ -273,5 +273,6 @@ Features that still have to be implemented on top of Didomi:
 - [x] `authId`
 - [x] `pubData` (delivered with `onAction`)
 - [ ] Refactor `rejectAll` and `loadPrivacyManager` signatures
-- [ ] Language handling and Android TV
+- [x] Language handling (`messLanguage` mapped, `DidomiConfig.languageCode` takes precedence)
+- [ ] Android TV
 - [ ] Final initializer
