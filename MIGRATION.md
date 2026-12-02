@@ -141,6 +141,16 @@ These two are still being refactored. Expect their signatures to change again.
 | `onNoIntentActivitiesFound(url)` | Unchanged | Never called. | **Ignored** |
 | `onMessageInactivityTimeout()` | Unchanged | Never called. | **Ignored** |
 
+**`onAction` limits**
+
+- It runs on the main thread, like every `SpClient` callback.
+- `MSG_CANCEL`, `PM_DISMISS` and `CUSTOM` are never reported: Didomi has no signal for dismissing without a choice or for custom actions.
+- `SHOW_OPTIONS` is approximate: Didomi has no event for the options button itself, so the notice's "learn more" and "view vendors" clicks stand in for it.
+- Actions from the preferences opened with `loadPrivacyManager` are not reported, because no view is delivered for them.
+- Choices made with `rejectAll()` or `customConsentGDPR(...)` are not reported as actions.
+- The order against `onConsentReady` is not guaranteed.
+- The returned action is ignored and `pubData` is never sent to a server.
+
 ### Removed types and functions
 
 | Removed | Notes |
