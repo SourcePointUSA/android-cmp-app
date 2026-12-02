@@ -37,3 +37,19 @@ internal fun makeConsentAction(type: ActionType, pubData: JSONObject?, languageC
         consentLanguage = languageCode,
         messageId = "",
     )
+
+/**
+ * Hands the action to [deliver], only for the UI that was handed to the client ([view]) and while the flow
+ * [isActive]. Generic over the view so that the gating can be tested without Android classes.
+ */
+internal fun <V : Any> reportUserAction(
+    type: ActionType,
+    view: V?,
+    pubData: JSONObject?,
+    languageCode: String?,
+    isActive: Boolean,
+    deliver: (V, ConsentAction) -> Unit,
+) {
+    if (!isActive || view == null) return
+    deliver(view, makeConsentAction(type, pubData, languageCode))
+}

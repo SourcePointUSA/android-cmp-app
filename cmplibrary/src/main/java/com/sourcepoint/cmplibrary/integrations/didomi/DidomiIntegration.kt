@@ -287,11 +287,15 @@ class DidomiIntegration(
 
         eventAdapter.onAction = { type ->
             onMain {
-                // Only the UI that was handed to the client has actions to report
-                val view = currentView
-                if (!disposed && view != null && !consentWasReset) {
+                reportUserAction(
+                    type = type,
+                    view = currentView,
+                    pubData = pubData,
+                    languageCode = config.languageCode,
+                    isActive = !disposed && !consentWasReset,
+                ) { view, action ->
                     // What the client returns is not used: Didomi has already applied the user's choice
-                    spClient.onAction(view, makeConsentAction(type, pubData, config.languageCode))
+                    spClient.onAction(view, action)
                 }
             }
         }
