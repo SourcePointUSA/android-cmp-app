@@ -26,7 +26,7 @@ class SpConfigDataBuilderTest {
         val spConf = config { }
 
         spConf.run {
-            messageLanguage.assertEquals(MessageLanguage.ENGLISH)
+            messageLanguage.assertEquals(MessageLanguage.BROWSER_DEFAULT)
             messageTimeout.assertEquals(5000L)
         }
     }
