@@ -1,5 +1,6 @@
 package com.sourcepoint.cmplibrary.integrations.didomi
 
+import com.sourcepoint.cmplibrary.model.ConsentAction
 import com.sourcepoint.cmplibrary.model.exposed.ActionType
 import io.didomi.sdk.events.ConsentChangedEvent
 import io.didomi.sdk.events.HideNoticeEvent
@@ -17,6 +18,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DidomiActionsTest {
@@ -78,5 +80,41 @@ class DidomiActionsTest {
         assertNotSame(given, second.pubData)
         assertEquals("v", second.pubData.getString("k"))
         assertEquals(1, second.pubData.length())
+    }
+}
+
+class DidomiReportUserActionTest {
+    private val delivered = mutableListOf<Pair<String, ConsentAction>>()
+    private val pubData = JSONObject().put("k", "v")
+
+    private fun report(view: String? = "ui", isActive: Boolean = true, pubData: JSONObject? = this.pubData) =
+        reportUserAction(ActionType.ACCEPT_ALL, view, pubData, "en", isActive) { v, a -> delivered += v to a }
+
+    @Test
+    fun `an action is delivered with the view, the type and a copy of the pubData`() {
+        report()
+        val (view, action) = delivered.single()
+        assertEquals("ui", view)
+        assertEquals(ActionType.ACCEPT_ALL, action.actionType)
+        assertEquals("v", action.pubData.getString("k"))
+        assertNotSame(pubData, action.pubData)
+    }
+
+    @Test
+    fun `without a delivered UI view nothing is reported`() {
+        report(view = null)
+        assertTrue(delivered.isEmpty())
+    }
+
+    @Test
+    fun `when the flow is not active nothing is reported`() {
+        report(isActive = false)
+        assertTrue(delivered.isEmpty())
+    }
+
+    @Test
+    fun `a cleared pubData is reported as empty`() {
+        report(pubData = null)
+        assertEquals(0, delivered.single().second.pubData.length())
     }
 }
