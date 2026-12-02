@@ -20,6 +20,7 @@ import com.sourcepoint.app.v6.TestData.VENDORS_LIST
 import com.sourcepoint.app.v6.TestData.VENDORS_LIST_2
 import com.sourcepoint.app.v6.TestData.ZUSTIMMEN
 import com.sourcepoint.app.v6.core.DataProvider
+import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.app.v6.di.customCategoriesDataProd
 import com.sourcepoint.app.v6.di.customVendorDataListProd
 import com.sourcepoint.cmplibrary.SpClient
@@ -223,7 +224,8 @@ class TestUseCase {
         }
 
         fun mockModule(
-            spConfig: SpConfig,
+            spConfig: SpConfig? = null,
+            regulation: Regulation = Regulation.GDPR,
             gdprPmId: String = "",
             ccpaPmId: String = "",
             usnatPmId: String = "",
@@ -248,7 +250,8 @@ class TestUseCase {
                     override val resetAll = pResetAll
                     override val useGdprGroupPmIfAvailable: Boolean = useGdprGroupPmIfAvailable
                     override val url = url
-                    override val spConfig: SpConfig = spConfig
+                    override val regulation: Regulation = regulation
+                    override val spConfig: SpConfig = spConfig ?: regulation.spConfig()
                     override val gdprPmId: String = gdprPmId
                     override val ccpaPmId: String = ccpaPmId
                     override val usnatPmId: String = usnatPmId
