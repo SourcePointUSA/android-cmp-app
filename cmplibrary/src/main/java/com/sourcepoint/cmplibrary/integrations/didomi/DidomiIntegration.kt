@@ -15,6 +15,7 @@ import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import io.didomi.sdk.Didomi
 import io.didomi.sdk.DidomiInitializeParameters
 import io.didomi.sdk.events.ErrorType
+import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
@@ -37,7 +38,7 @@ class DidomiIntegration(
     private val didomi = Didomi.getInstance()
     private val consentSource = DidomiConsentSource(didomi)
     private val consentMapper = DidomiConsentMapper(consentSource)
-    private val eventAdapter = DidomiEventAdapter(spClient, consentMapper)
+    private val eventAdapter = DidomiEventAdapter()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val consentActions = DidomiConsentActions(
         didomi = RealDidomiGateway(didomi) { isReady },
@@ -51,6 +52,9 @@ class DidomiIntegration(
     private var isClearingData = false
 
     private var currentView: View? = null
+
+    // Sent along with every action of the user, as given to the last load that was not ignored
+    private var pubData: JSONObject? = null
     private var initialized = false
     private var disposed = false
     private var isReady = false
@@ -124,10 +128,11 @@ class DidomiIntegration(
      * Load consent message if needed.
      * Should be called from Activity.onResume().
      */
-    fun loadMessage(activity: Activity, authId: String? = null) = onMain {
+    fun loadMessage(activity: Activity, authId: String? = null, pubData: JSONObject? = null) = onMain {
         if (disposed) return@onMain
         // Typically called from onResume: don't restart the load (and its timeout) while the UI is on screen
         if (isConsentUIDisplayed()) return@onMain
+        this.pubData = pubData?.let { JSONObject(it.toString()) }
         val load = startLoad(activity, authId)
         initError?.let { return@onMain failLoad(load.loadId, it) }
         if (isReady) {
@@ -249,6 +254,8 @@ class DidomiIntegration(
         pendingLoad = null
         isDecidingMessage = false
         currentView = null
+        pubData = null
+        eventAdapter.onAction = null
         eventAdapter.onConsentUIReady = null
         eventAdapter.onConsentUIFinished = null
         eventAdapter.onConsentChanged = null
@@ -274,6 +281,21 @@ class DidomiIntegration(
                     spClient.onUIFinished(view)
                     if (currentView === view) currentView = null
                     if (!consentWasReset) spClient.onSpFinished(getUserConsents())
+                }
+            }
+        }
+
+        eventAdapter.onAction = { type ->
+            onMain {
+                reportUserAction(
+                    type = type,
+                    view = currentView,
+                    pubData = pubData,
+                    languageCode = config.languageCode,
+                    isActive = !disposed && !consentWasReset,
+                ) { view, action ->
+                    // What the client returns is not used: Didomi has already applied the user's choice
+                    spClient.onAction(view, action)
                 }
             }
         }

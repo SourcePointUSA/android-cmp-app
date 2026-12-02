@@ -58,7 +58,7 @@ class SpConsentLibMobileCore(
     // used to store accessibility state of main view's children
     private var a11ySnapshot: WeakHashMap<View?, Int> = WeakHashMap()
 
-    // pubData and cmpViewId are not handled by Didomi yet. authId is Didomi's user id
+    // cmpViewId is not handled by Didomi. authId is Didomi's user id, pubData goes along with the actions
     override fun loadMessage() = loadMessage(authId = null, pubData = null, cmpViewId = null)
 
     override fun loadMessage(cmpViewId: Int) =
@@ -70,7 +70,7 @@ class SpConsentLibMobileCore(
 
     override fun loadMessage(authId: String?, pubData: JSONObject?, cmpViewId: Int?) {
         activity?.get()?.let { act ->
-            didomiIntegration.loadMessage(act, authId)
+            didomiIntegration.loadMessage(act, authId, pubData)
         } ?: onError(RenderingAppException(description = "Activity not available for Didomi integration"))
     }
 

@@ -102,7 +102,7 @@ Didomi's UI needs a `FragmentActivity` (for example `AppCompatActivity`). This i
 
 | Method | Syntax | Semantics | Status |
 |---|---|---|---|
-| `loadMessage()` and overloads | Unchanged | Asks Didomi whether consent is needed and shows its notice if so. `authId` is mapped to Didomi's user id and synced first (see below). `pubData` and `cmpViewId` are **Ignored** for now. Calling it again while a consent UI is displayed (e.g. from `onResume`) does nothing. | **Works** |
+| `loadMessage()` and overloads | Unchanged | Asks Didomi whether consent is needed and shows its notice if so. `authId` is mapped to Didomi's user id and synced first (see below). `cmpViewId` is **Ignored**. `pubData` only goes along with `onAction`. Calling it again while a consent UI is displayed (e.g. from `onResume`) does nothing. | **Works** |
 | `loadPrivacyManager(...)` (6 overloads) | `campaignType` argument **Removed** (see below) | All overloads open Didomi's preferences screen. `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` are **Ignored**. | **Works** |
 | `rejectAll(campaignType)` | Now `rejectAll()` | Rejects all purposes and vendors through Didomi (`setUserDisagreeToAll`). `SpClient.onConsentReady` follows from Didomi's consent changed event, or is called right away if everything was already rejected. A displayed consent UI is **not** dismissed (call `dismissMessage()` if you want that). If Didomi is not ready yet, `SpClient.onError` is called and nothing is queued. `onConsentReady` is not called (neither from the consent changed event nor for the already-rejected case) while a `loadMessage` is still deciding whether to show the notice, that load reports the consent itself. `rejectAll()` is also ignored with an error until the SDK reports Didomi as ready. | **Works** |
 | `customConsentGDPR(...)`, `deleteCustomConsentTo(...)` | Unchanged | Not implemented yet. The success callback is never called. | **Stub** |
@@ -136,10 +136,20 @@ These two are still being refactored. Expect their signatures to change again.
 | `onConsentReady(consent)` | Unchanged | Called when the user's consent changes, and when no UI is needed (before `onSpFinished`). The `SPConsents` payload is mapped from Didomi, see [Consent data](#consent-data). | **Works** |
 | `onSpFinished(consents)` | Unchanged | Called when Didomi's UI is finished, or right after `onConsentReady` when no UI is needed. Same payload. | **Works** |
 | `onError(error)` | Unchanged | Didomi errors arrive as `RenderingAppException(description)`. Timeouts and missing-`FragmentActivity` also arrive here. | **Works** |
-| `onAction(view, consentAction)` | Unchanged | **Never called** yet. | **Stub** |
+| `onAction(view, consentAction)` | Unchanged | Called on the main thread when the user clicks in Didomi's UI, with the `view` from `onUIReady`. `actionType` is `ACCEPT_ALL` (notice agree, preferences agree to all), `REJECT_ALL` (notice disagree, preferences disagree to all), `SAVE_AND_EXIT` (preferences save) or `SHOW_OPTIONS` (notice "learn more" and "view vendors", approximate: Didomi has no event for the options button itself). `pubData` is the one given to `loadMessage`, `consentLanguage` is `DidomiConfig.languageCode`, `messageId` is empty and the other fields are empty or `null`. **The returned action is ignored**: Didomi has already applied the choice, and neither the type nor `pubData` can be changed or sent to a server. `MSG_CANCEL`, `PM_DISMISS` and `CUSTOM` are never produced (Didomi has no signal for dismissing without a choice, or for custom actions). Not called for choices made with `rejectAll()`, nor when no UI view was delivered (e.g. the preferences opened with `loadPrivacyManager`) or after `clearLocalData()`. The order against `onConsentReady` is not guaranteed: Didomi saves asynchronously, the action usually arrives first but may come after. | **Works** (approximate) |
 | `onNativeMessageReady(...)`, `onMessageReady(...)` | **Removed** | Native messages are no longer supported. | **Removed** |
 | `onNoIntentActivitiesFound(url)` | Unchanged | Never called. | **Ignored** |
 | `onMessageInactivityTimeout()` | Unchanged | Never called. | **Ignored** |
+
+**`onAction` limits**
+
+- It runs on the main thread, like every `SpClient` callback.
+- `MSG_CANCEL`, `PM_DISMISS` and `CUSTOM` are never reported: Didomi has no signal for dismissing without a choice or for custom actions.
+- `SHOW_OPTIONS` is approximate: Didomi has no event for the options button itself, so the notice's "learn more" and "view vendors" clicks stand in for it.
+- Actions from the preferences opened with `loadPrivacyManager` are not reported, because no view is delivered for them.
+- Choices made with `rejectAll()` or `customConsentGDPR(...)` are not reported as actions.
+- The order against `onConsentReady` is not guaranteed.
+- The returned action is ignored and `pubData` is never sent to a server.
 
 ### Removed types and functions
 
@@ -232,7 +242,7 @@ Didomi owns consent storage. `userConsents()` and `clearAllData()` in `SpUtils` 
 | Native messages | **No longer supported.** |
 | OTT / Android TV messages (`MessageType.OTT`, `LEGACY_OTT`) | **No longer supported.** `messageType` is ignored. |
 | `authId` | **Works.** Set as Didomi's organization user id (`Didomi.setUser`) once Didomi is ready, which syncs the user's consent across devices. The load waits for the sync (`SyncReadyEvent` or `SyncErrorEvent`, bounded by the message timeout) before deciding whether a notice is needed, so consent given on another device means no notice. If the sync fails the load goes on with the local consent, and the next `loadMessage` with that `authId` tries again. The same `authId` is synced only once: `loadMessage` repeated from `onResume`, even while the sync is running, does not sync again. A different `authId` syncs the new user (Didomi resets the local consent when the user changes and sync is enabled in the notice). A `null` or empty `authId` leaves the current user in place, it does **not** log out: to forget the user use `clearLocalData()` once implemented. A different `authId` passed while a consent UI is displayed is ignored, like any `loadMessage` then. Sync must be enabled in the Didomi console, otherwise the user is set but no consent is applied. |
-| `pubData` | **Ignored** for now. Planned: sent with `onAction`. |
+| `pubData` | **Works** as data on `onAction`: the `pubData` of the last `loadMessage` that was not ignored is copied into every action reported while that UI is displayed (it is not sent to any server). `loadPrivacyManager` does not take it. |
 | Language | Set once from `DidomiConfig.languageCode`. |
 | Back press | `dismissMessageOnBackPress` has no effect on Didomi's view. |
 
@@ -259,9 +269,9 @@ Features that still have to be implemented on top of Didomi:
 - [x] `clearLocalData()` backed by Didomi
 - [ ] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (they still read and clear Sourcepoint's old state)
 - [x] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them. `accepted*` lists are distinct and sorted
-- [ ] `onAction(...)`
+- [x] `onAction(...)`: click events mapped to `ACCEPT_ALL`, `REJECT_ALL`, `SAVE_AND_EXIT`, `SHOW_OPTIONS` (approximate). Dismissal and custom actions have no Didomi signal
 - [x] `authId`
-- [ ] `pubData` (belongs to `onAction`)
+- [x] `pubData` (delivered with `onAction`)
 - [ ] Refactor `rejectAll` and `loadPrivacyManager` signatures
 - [ ] Language handling and Android TV
 - [ ] Final initializer
