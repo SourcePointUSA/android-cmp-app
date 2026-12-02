@@ -52,7 +52,7 @@ internal class DidomiConsentSource(
                         specialFeatureIds = it.specialFeatureIds,
                     )
                 },
-                requiredPurposes = toSnapshotPurposes(didomi.requiredPurposes),
+                requiredPurposes = toSnapshotPurposes(withStatusPurposes(didomi.requiredPurposes, status.purposes.keys, didomi::getPurpose)),
                 iabStorage = readIabStorage(),
             )
         }.getOrNull()
@@ -74,6 +74,20 @@ internal class DidomiConsentSource(
         /** Only custom purposes of the notice config carry `namespaces.sp`, standard IAB purposes and special features have none. */
         fun toSnapshotPurposes(purposes: Collection<Purpose>): List<DidomiPurpose> = purposes.map {
             DidomiPurpose(id = it.id, namespaces = DidomiNamespaces(sp = it.namespaces?.sp))
+        }
+
+        /**
+         * `requiredPurposes` only holds purposes a required vendor references, so a custom purpose with a Sourcepoint id
+         * that no vendor uses would be lost. Every purpose Didomi keeps a status for is added, resolved by id.
+         */
+        fun withStatusPurposes(
+            required: Collection<Purpose>,
+            statusIds: Collection<String>,
+            lookup: (String) -> Purpose?,
+        ): List<Purpose> {
+            val known = required.mapTo(HashSet()) { it.id }
+            val extra = statusIds.filter { it !in known }.mapNotNull { runCatching { lookup(it) }.getOrNull() }
+            return required + extra
         }
 
         private const val GPP_VERSION = "IABGPP_HDR_Version"
