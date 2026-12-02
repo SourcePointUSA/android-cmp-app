@@ -48,7 +48,7 @@ class DidomiIntegration(
     private val consentActions = DidomiConsentActions(
         didomi = RealDidomiGateway(didomi) { isReady },
         // Like consent changed events, not reported while a load is deciding: that load reports the result itself
-        onConsentUnchanged = { if (!disposed && !isDecidingMessage) spClient.onConsentReady(getUserConsents()) },
+        onConsentUnchanged = { reportUnchangedConsent(disposed, isDecidingMessage) { spClient.onConsentReady(getUserConsents()) } },
         onError = { reportError(it, cleanData = false) },
     )
 
@@ -201,9 +201,7 @@ class DidomiIntegration(
      * the consent was already rejected). Reports an error when Didomi is not ready, nothing is queued.
      */
     fun rejectAll() = onMain {
-        if (disposed) return@onMain
-        consentWasReset = false
-        consentActions.rejectAll()
+        startRejectAll(disposed, clearReset = { consentWasReset = false }, rejectAll = consentActions::rejectAll)
     }
 
     /**

@@ -119,3 +119,15 @@ internal class DidomiConsentActions(
         false
     }
 }
+
+/** A reject all that changed nothing is reported like a consent change: not while a load is deciding (it reports itself). */
+internal fun reportUnchangedConsent(disposed: Boolean, isDecidingMessage: Boolean, report: () -> Unit) {
+    if (!disposed && !isDecidingMessage) report()
+}
+
+/** A reject all starts a new consent flow, so [clearReset] runs before it; nothing happens once disposed. */
+internal fun startRejectAll(disposed: Boolean, clearReset: () -> Unit, rejectAll: () -> Unit) {
+    if (disposed) return
+    clearReset()
+    rejectAll()
+}
