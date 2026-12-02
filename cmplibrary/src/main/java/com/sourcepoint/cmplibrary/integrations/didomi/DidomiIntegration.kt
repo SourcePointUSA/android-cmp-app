@@ -104,8 +104,9 @@ class DidomiIntegration(
         consentSource.attach(application)
 
         // Didomi is a process-wide singleton: only the latest integration may listen to its events
-        active?.get()?.takeIf { it !== this }?.dispose()
-        active = WeakReference(this)
+        DidomiLocalData.activeIntegration?.get()?.takeIf { it !== this }?.dispose()
+        DidomiLocalData.activeIntegration = WeakReference(this)
+        DidomiLocalData.rememberContext(application)
 
         val params = DidomiInitializeParameters(
             apiKey = config.apiKey,
@@ -528,8 +529,5 @@ class DidomiIntegration(
             ErrorType.INVALID_API_KEY,
             ErrorType.INITIALIZATION_ERROR,
         )
-
-        // Main thread only
-        var active: WeakReference<DidomiIntegration>? = null
     }
 }
