@@ -328,10 +328,10 @@ class DidomiIntegration(
         eventAdapter.onConsentChanged = {
             // Changes that happen while deciding the message (e.g. sync or migration) are not user actions
             onMain {
-                // The change of a custom consent call: the client gets it through that call
-                if (!disposed && isReady && !consentWasReset && pendingCustomConsents.completeNext(getUserConsents())) return@onMain
-                if (!disposed && isReady && !isDecidingMessage && !consentWasReset) {
-                    spClient.onConsentReady(getUserConsents())
+                if (!disposed && isReady && !consentWasReset) {
+                    routeConsentChange(isDecidingMessage, currentView != null, pendingCustomConsents, getUserConsents()) {
+                        spClient.onConsentReady(it)
+                    }
                 }
             }
         }

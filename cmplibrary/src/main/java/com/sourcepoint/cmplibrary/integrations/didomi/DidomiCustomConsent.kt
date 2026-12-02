@@ -53,3 +53,21 @@ internal class PendingCallbacks<T> {
     /** Removes all, without calling them. */
     fun drain(): List<Entry<T>> = entries.toList().also { entries.clear(); it.forEach { e -> e.onDone?.invoke() } }
 }
+
+/**
+ * Decides who gets a consent changed event. Didomi doesn't tell where a change comes from, so an event is attributed to
+ * a pending custom consent call only when nothing else can have caused it: while the consent UI is displayed it may be
+ * the user's action, which must always reach [report]; the pending call then completes on its own event or its timeout.
+ * Changes while a message is being decided are silent and leave the pending calls alone.
+ */
+internal fun <T> routeConsentChange(
+    isDecidingMessage: Boolean,
+    isConsentUiDisplayed: Boolean,
+    pending: PendingCallbacks<T>,
+    consent: T,
+    report: (T) -> Unit,
+) {
+    if (isDecidingMessage) return
+    if (!isConsentUiDisplayed && pending.completeNext(consent)) return
+    report(consent)
+}
