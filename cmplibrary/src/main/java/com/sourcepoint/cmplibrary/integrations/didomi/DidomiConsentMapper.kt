@@ -24,7 +24,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 
 /**
- * Maps Didomi's user status to Sourcepoint's [SPConsents], mirroring the iOS `DidomiUserStatus.toSourcepoint()`.
+ * Maps Didomi's user status to Sourcepoint's [SPConsents].
  *
  * Reading Didomi is delegated to a [DidomiSnapshotProvider]. The mapping itself is pure.
  */
@@ -95,8 +95,8 @@ internal class DidomiConsentMapper(
             .mapNotNull { (id, _) -> purposeSpId(purposeLookup, id) }
             .distinct().sorted()
 
-        // Same rules as iOS (`AcceptedVendorsBuilder` / `AcceptedCategoriesBuilder`): only enabled entries, and entries
-        // without a Sourcepoint id are dropped (never a Didomi id), so these lists stay in the Sourcepoint id space.
+        // Only enabled entries are reported, and entries without a Sourcepoint id are dropped (never a Didomi id),
+        // so these lists stay in the Sourcepoint id space.
         // Lists are distinct and sorted so the order does not depend on the Didomi map order.
         val acceptedVendors = s.vendors
             .filter { (id, enabled) -> enabled && vendorLookup[id]?.purposeIds?.isNotEmpty() == true }
@@ -151,7 +151,7 @@ internal class DidomiConsentMapper(
             acceptedVendors = acceptedVendors,
             acceptedLegIntVendors = acceptedLegIntVendors,
             acceptedLegIntCategories = acceptedLegIntCategories,
-            acceptedSpecialFeatures = emptyList(), // like iOS: Didomi has no per-special-feature status in the user status
+            acceptedSpecialFeatures = emptyList(), // Didomi has no per-special-feature status in the user status
         )
     }
 
@@ -304,7 +304,7 @@ internal class DidomiConsentMapper(
     private fun sectionIds(s: DidomiConsentSnapshot): List<Int> =
         s.gpp["IABGPP_HDR_Sections"].orEmpty().split("_").mapNotNull { it.toIntOrNull() }
 
-    /** Same rule as iOS (`SPDate.anYearFrom(dateCreated)`) and core (`inOneYear()`): one year after creation. */
+    /** One year after creation (same rule as core's `inOneYear()`). */
     private fun expiration(created: String): String? =
         date(created)?.let { Instant.parse(it).plus(1, DateTimeUnit.YEAR, TimeZone.UTC).toString() }
 
