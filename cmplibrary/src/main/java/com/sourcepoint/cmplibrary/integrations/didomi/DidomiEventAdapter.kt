@@ -1,15 +1,18 @@
 package com.sourcepoint.cmplibrary.integrations.didomi
 
 import android.view.View
-import com.sourcepoint.cmplibrary.SpClient
+import com.sourcepoint.cmplibrary.model.exposed.ActionType
 import io.didomi.sdk.events.ConsentChangedEvent
 import io.didomi.sdk.events.ConsentUIFinishedEvent
 import io.didomi.sdk.events.ConsentUIReadyEvent
 import io.didomi.sdk.events.ErrorEvent
 import io.didomi.sdk.events.ErrorType
+import io.didomi.sdk.events.Event
 import io.didomi.sdk.events.EventListener
 import io.didomi.sdk.events.NoticeClickAgreeEvent
 import io.didomi.sdk.events.NoticeClickDisagreeEvent
+import io.didomi.sdk.events.NoticeClickMoreInfoEvent
+import io.didomi.sdk.events.NoticeClickViewVendorsEvent
 import io.didomi.sdk.events.PreferencesClickAgreeToAllEvent
 import io.didomi.sdk.events.PreferencesClickDisagreeToAllEvent
 import io.didomi.sdk.events.PreferencesClickSaveChoicesEvent
@@ -17,15 +20,15 @@ import io.didomi.sdk.events.PreferencesClickSaveChoicesEvent
 /**
  * Adapter that wraps Didomi's EventListener and maps events to Sourcepoint's SpClient callbacks.
  */
-internal class DidomiEventAdapter(
-    private val spClient: SpClient,
-    private val consentMapper: DidomiConsentMapper
-) : EventListener() {
+internal class DidomiEventAdapter : EventListener() {
 
     var onConsentUIReady: ((View) -> Unit)? = null
     var onConsentUIFinished: ((View) -> Unit)? = null
     var onConsentChanged: (() -> Unit)? = null
     var onError: ((ErrorType, String) -> Unit)? = null
+
+    /** Called from whichever thread Didomi emits the event on. */
+    var onAction: ((ActionType) -> Unit)? = null
 
     override fun consentUIReady(event: ConsentUIReadyEvent) {
         event.uiEvent.view?.let { view ->
@@ -43,24 +46,22 @@ internal class DidomiEventAdapter(
         onConsentChanged?.invoke()
     }
 
-    override fun noticeClickAgree(event: NoticeClickAgreeEvent) {
-        // Action callbacks handled via consent changed
-    }
+    override fun noticeClickAgree(event: NoticeClickAgreeEvent) = action(event)
 
-    override fun noticeClickDisagree(event: NoticeClickDisagreeEvent) {
-        // Action callbacks handled via consent changed
-    }
+    override fun noticeClickDisagree(event: NoticeClickDisagreeEvent) = action(event)
 
-    override fun preferencesClickAgreeToAll(event: PreferencesClickAgreeToAllEvent) {
-        // Action callbacks handled via consent changed
-    }
+    override fun noticeClickMoreInfo(event: NoticeClickMoreInfoEvent) = action(event)
 
-    override fun preferencesClickDisagreeToAll(event: PreferencesClickDisagreeToAllEvent) {
-        // Action callbacks handled via consent changed
-    }
+    override fun noticeClickViewVendors(event: NoticeClickViewVendorsEvent) = action(event)
 
-    override fun preferencesClickSaveChoices(event: PreferencesClickSaveChoicesEvent) {
-        // Action callbacks handled via consent changed
+    override fun preferencesClickAgreeToAll(event: PreferencesClickAgreeToAllEvent) = action(event)
+
+    override fun preferencesClickDisagreeToAll(event: PreferencesClickDisagreeToAllEvent) = action(event)
+
+    override fun preferencesClickSaveChoices(event: PreferencesClickSaveChoicesEvent) = action(event)
+
+    private fun action(event: Event) {
+        event.toActionType()?.let { onAction?.invoke(it) }
     }
 
     override fun error(event: ErrorEvent) {
