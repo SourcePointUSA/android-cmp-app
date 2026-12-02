@@ -142,7 +142,7 @@ Didomi's UI needs a `FragmentActivity` (for example `AppCompatActivity`). This i
 |---|---|---|---|
 | `loadMessage()` and overloads | Unchanged | Asks Didomi whether consent is needed and shows its notice if so. `authId` is mapped to Didomi's user id and synced first (see below). `cmpViewId` is **Ignored**. `pubData` only goes along with `onAction`. Calling it again while a consent UI is displayed (e.g. from `onResume`) does nothing. | **Works** |
 | `loadPrivacyManager(...)` (6 overloads) | `campaignType` argument **Removed** (see below) | All overloads open Didomi's preferences screen. `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` are **Ignored**. | **Works** |
-| `rejectAll(campaignType)` | Now `rejectAll()` | Rejects all purposes and vendors through Didomi (`setUserDisagreeToAll`). `SpClient.onConsentReady` follows from Didomi's consent changed event, or is called right away if everything was already rejected. A displayed consent UI is **not** dismissed (call `dismissMessage()` if you want that). If Didomi is not ready yet, `SpClient.onError` is called and nothing is queued. `onConsentReady` is not called (neither from the consent changed event nor for the already-rejected case) while a `loadMessage` is still deciding whether to show the notice, that load reports the consent itself. `rejectAll()` is also ignored with an error until the SDK reports Didomi as ready. | **Works** |
+| `rejectAll(campaignType)` | Now `rejectAll()` (`campaignType` **Removed** together with `CampaignType`: Didomi rejects every regulation at once). | Rejects all purposes and vendors through Didomi (`setUserDisagreeToAll`). `SpClient.onConsentReady` follows from Didomi's consent changed event, or is called right away if everything was already rejected. A displayed consent UI is **not** dismissed (call `dismissMessage()` if you want that). If Didomi is not ready yet, `SpClient.onError` is called and nothing is queued. `onConsentReady` is not called (neither from the consent changed event nor for the already-rejected case) while a `loadMessage` is still deciding whether to show the notice, that load reports the consent itself. `rejectAll()` is also ignored with an error until the SDK reports Didomi as ready. | **Works** |
 | `customConsentGDPR(...)`, `deleteCustomConsentTo(...)` | Unchanged | Grants (or revokes) consent on top of the current consent through a Didomi user status transaction. Vendor and purpose ids are Sourcepoint ids, matched only against `namespaces.sp` of Didomi's required vendors and purposes (a Didomi id is never accepted). If any id is unknown, `SpClient.onError` is called, nothing is changed and `success` is not called; the same when Didomi is not ready (nothing is queued). `success` is called once, on the main thread, with the resulting consent after Didomi saved it (or right away when nothing changed), and `SpClient.onConsentReady` is not called for that change. Didomi picks the legal basis: `categories` and `legIntCategories` are not told apart, a purpose in either is changed on every basis it has, and essential purposes are left as they are. `clearLocalData()` before the change is reported drops it with an error. | **Works** |
 | `clearLocalData()` | Unchanged | Resets Didomi (`Didomi.reset()`): consent and user data are removed. No callback is called. A displayed consent UI is dismissed first (`onUIFinished` is called, `onSpFinished` is not). Consent events still in flight when the clear happens are dropped. Didomi stays initialized, so the next `loadMessage()` shows the notice again. Safe before Didomi is ready: Didomi then applies the reset during its initialization. | **Works** |
 | `dismissMessage()` | Unchanged | Hides Didomi's notice and preferences. | **Works** |
@@ -163,7 +163,7 @@ loadPrivacyManager(pmId = "123", pmTab = PMTab.PURPOSES)   // pmId and pmTab are
 rejectAll()
 ```
 
-These two are still being refactored. Expect their signatures to change again.
+`rejectAll()` is final. `loadPrivacyManager` is still being refactored: expect its signatures to change again.
 
 ### `SpClient`
 
@@ -310,7 +310,8 @@ Features that still have to be implemented on top of Didomi:
 - [x] `onAction(...)`: click events mapped to `ACCEPT_ALL`, `REJECT_ALL`, `SAVE_AND_EXIT`, `SHOW_OPTIONS` (approximate). Dismissal and custom actions have no Didomi signal
 - [x] `authId`
 - [x] `pubData` (delivered with `onAction`)
-- [ ] Refactor `rejectAll` and `loadPrivacyManager` signatures
+- [x] Refactor `rejectAll` signature: `rejectAll()` without arguments
+- [ ] Refactor `loadPrivacyManager` signatures
 - [x] Language handling (`messLanguage` mapped, `DidomiConfig.languageCode` takes precedence)
 - [ ] Android TV
 - [x] Final initializer: `DidomiConfig` validated, `didomiConfig` required and non-null, Sourcepoint-only leftovers deprecated
