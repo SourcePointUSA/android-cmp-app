@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import io.didomi.sdk.Didomi
+import io.didomi.sdk.Purpose
 import io.didomi.sdk.Regulation
 
 /**
@@ -51,9 +52,7 @@ internal class DidomiConsentSource(
                         specialFeatureIds = it.specialFeatureIds,
                     )
                 },
-                // TODO: pass `namespaces = DidomiNamespaces(sp = it.namespaces?.sp)` once Didomi Android's public `Purpose` exposes `namespaces`
-                //  (pending Didomi change). Until then no purpose has a Sourcepoint id, so purposes are not reported.
-                requiredPurposes = didomi.requiredPurposes.map { DidomiPurpose(id = it.id) },
+                requiredPurposes = toSnapshotPurposes(didomi.requiredPurposes),
                 iabStorage = readIabStorage(),
             )
         }.getOrNull()
@@ -72,6 +71,11 @@ internal class DidomiConsentSource(
     }
 
     internal companion object {
+        /** Only custom purposes of the notice config carry `namespaces.sp`, standard IAB purposes and special features have none. */
+        fun toSnapshotPurposes(purposes: Collection<Purpose>): List<DidomiPurpose> = purposes.map {
+            DidomiPurpose(id = it.id, namespaces = DidomiNamespaces(sp = it.namespaces?.sp))
+        }
+
         private const val GPP_VERSION = "IABGPP_HDR_Version"
         private const val GPP_SECTIONS = "IABGPP_HDR_Sections"
         private const val GPP_STRING = "IABGPP_HDR_GppString"

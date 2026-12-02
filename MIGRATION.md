@@ -184,7 +184,7 @@ GDPR:
 - `tcData` has `IABTCF_TCString`, `IABTCF_AddtlConsent` and `IABTCF_gdprApplies` (always `1`), plus the standard `IABTCF_*` keys that Didomi stores in the default `SharedPreferences`. Numeric keys keep the type stored in `SharedPreferences` (`Int`, `Long` or `Float`).
 - `grants` has one entry per vendor Didomi reports that has a Sourcepoint id, including rejected ones. The key is the Sourcepoint vendor id (`namespaces.sp`). Vendors without one are not reported, a Didomi id is never used in its place. `purposeGrants` only lists purposes that have a Sourcepoint id. A vendor is granted when Didomi reports it as enabled; its purposes only fill `purposeGrants`.
 - `acceptedCategories` are the Sourcepoint ids of the enabled purposes that at least one vendor uses for consent, sorted. Purposes without a Sourcepoint id are not reported.
-- `consentStatus` is derived from vendors and purposes (GDPR and CCPA count every vendor and purpose Didomi reports, including those without a Sourcepoint id; US states and `globalcmp` only count the reported ones, so with purposes lacking a Sourcepoint id a purpose-only rejection is not visible there; `granularStatus` has no `previousOptInAll` or `defaultConsent` data, both `false`; `legalBasisChanges` and `vendorListAdditions` are `null`).
+- `consentStatus` is derived from vendors and purposes (GDPR and CCPA count every vendor and purpose Didomi reports, including those without a Sourcepoint id; US states and `globalcmp` only count the reported ones, so a rejection of a purpose without a Sourcepoint id is not visible there; `granularStatus` has no `previousOptInAll` or `defaultConsent` data, both `false`; `legalBasisChanges` and `vendorListAdditions` are `null`).
 - `googleConsentMode` is `null`. Didomi pushes Google Consent Mode to Firebase itself.
 - `webConsentPayload` is `null`, so `WebView.preloadConsent` has nothing to inject.
 
@@ -201,7 +201,7 @@ These fields exist in Sourcepoint's core model and are now exposed by the Androi
 | `GDPRConsent` | `expirationDate` | `String?` (ISO-8601) | `created` plus one year (same rule as core), `null` without a creation date |
 | `GDPRConsent` | `acceptedVendors` | `List<String>` | Enabled vendors that have consent purposes, as Sourcepoint ids (`namespaces.sp`). Vendors without one are skipped |
 | `GDPRConsent` | `acceptedLegIntVendors` | `List<String>` | Enabled vendors that have legitimate-interest purposes, as Sourcepoint ids |
-| `GDPRConsent` | `acceptedLegIntCategories` | `List<String>` | Enabled purposes that at least one required vendor claims by legitimate interest, as Sourcepoint ids. Purposes without one are dropped, so the list is empty until Didomi Android exposes `namespaces.sp` for purposes |
+| `GDPRConsent` | `acceptedLegIntCategories` | `List<String>` | Enabled purposes that at least one required vendor claims by legitimate interest, as Sourcepoint ids. Purposes without one are dropped |
 | `GDPRConsent` | `acceptedSpecialFeatures` | `List<String>` | Always empty: Didomi's user status has no per-special-feature state |
 | `CCPAConsent` | `dateCreated`, `expirationDate` | `String?` | `created`, and `created` plus one year |
 | `UsNatConsent` | `expirationDate` | `String?` | `created` plus one year |
@@ -213,7 +213,7 @@ Before a user has made a choice the lists are empty and `expirationDate` is `nul
 
 Known gaps:
 
-- **Purposes (categories) are not reported yet.** Items without a Sourcepoint id (`namespaces.sp`) are never reported, and Didomi and Sourcepoint ids are never assumed to match. Didomi Android's public `Purpose` does not expose `namespaces.sp` yet, so `acceptedCategories`, `grants[...].purposeGrants`, the US `categories` and CCPA `rejectedCategories` are empty until a Didomi Android release exposes it. Vendors are not affected, they already carry `namespaces.sp`.
+- **Purposes (categories) need a Didomi Android release with `Purpose.namespaces`.** Purposes are reported by their Sourcepoint id (`namespaces.sp`), items without one are never reported and Didomi and Sourcepoint ids are never assumed to match. `acceptedCategories`, `grants[...].purposeGrants`, `acceptedLegIntCategories`, the US and `globalcmp` `categories` and CCPA `rejectedCategories` are filled for purposes that have one, which requires a Didomi Android release containing `Purpose.namespaces` (not published yet). Only custom purposes of the notice configuration (`app.customPurposes`, including a custom purpose reusing a standard purpose id) carry `namespaces.sp`; standard IAB purposes and special features come from the SDK configuration without namespaces, so they are not reported.
 - Before a user has made a choice, `ccpa.uspstring` is `1---` (not applicable, no choice recorded) and `dateCreated` is `null`.
 - GPP data is read from Didomi's generic `IABGPP_*` keys, which Didomi only re-syncs to the current regulation when it initializes and never clears on reset. Reads are gated on Didomi's `currentUserStatus.gppString` being non-empty, and section strings are read only for ids in `IABGPP_HDR_Sections`, but data can briefly lag right after a consent change while Didomi saves asynchronously.
 
@@ -253,12 +253,12 @@ The migration of consent stored by pre-7.x versions (`migrateLegacyToNewState`) 
 Features that still have to be implemented on top of Didomi:
 
 - [x] Consent mapping: Didomi to `SPConsents` (GDPR, CCPA, US states, `globalcmp`)
-- [ ] Report purposes (categories) in the mapping: needs `namespaces.sp` on Didomi Android's public `Purpose`, then pass `namespaces.sp` of each purpose to `DidomiPurpose.namespaces` in `DidomiConsentSource`
+- [x] Report purposes (categories) in the mapping by `namespaces.sp` (requires a Didomi Android release containing `Purpose.namespaces`)
 - [x] `rejectAll()`
 - [ ] `customConsentGDPR(...)` / `deleteCustomConsentTo(...)` (needs the Sourcepoint IDs of vendors and purposes from Didomi)
 - [x] `clearLocalData()` backed by Didomi
 - [ ] `clearAllData()` and `userConsents()` in `SpUtils` backed by Didomi (they still read and clear Sourcepoint's old state)
-- [x] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them. Legitimate-interest categories stay empty until Didomi exposes purpose Sourcepoint ids, see the category ids item above. `accepted*` lists are distinct and sorted
+- [x] Add the missing consent fields to the Android models (expiration date, accepted vendors, accepted legitimate-interest vendors and categories, special features) and map them. `accepted*` lists are distinct and sorted
 - [ ] `onAction(...)`
 - [x] `authId`
 - [ ] `pubData` (belongs to `onAction`)

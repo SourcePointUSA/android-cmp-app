@@ -106,7 +106,6 @@ internal class DidomiConsentMapper(
             .filter { (id, enabled) -> enabled && vendorLookup[id]?.legIntPurposeIds?.isNotEmpty() == true }
             .mapNotNull { (id, _) -> vendorLookup[id]?.namespaces?.sp }
             .distinct().sorted()
-        // Empty until Didomi Android exposes `namespaces.sp` for purposes (`DidomiPurpose.namespaces` is never populated).
         val acceptedLegIntCategories = s.purposes
             .filter { (id, enabled) -> enabled && id in legIntPurposeIds }
             .mapNotNull { (id, _) -> purposeLookup[id]?.namespaces?.sp }

@@ -47,7 +47,7 @@ internal data class DidomiVendor(
 
 internal data class DidomiPurpose(
     val id: String,
-    /** Always null on Android until Didomi's public `Purpose` exposes `namespaces` (see [DidomiConsentSource]). */
+    /** `sp` is null for purposes without a Sourcepoint id, such purposes are not reported. */
     val namespaces: DidomiNamespaces? = null,
 )
 
