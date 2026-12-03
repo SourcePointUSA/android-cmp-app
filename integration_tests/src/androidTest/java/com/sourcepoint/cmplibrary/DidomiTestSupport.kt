@@ -13,7 +13,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 // Test notice in the androidTest assets: lets Didomi start from a file instead of a notice fetched from its backend
 const val TEST_NOTICE_CONFIG = "didomi_test_config.json"
 
-val testDidomiConfig = DidomiConfig(apiKey = "test-api-key", localConfigurationPath = TEST_NOTICE_CONFIG)
+// A remote configuration that never answers makes Didomi use the local notice: DidomiConfig cannot disable the remote one
+val testDidomiConfig = DidomiConfig(
+    apiKey = "test-api-key",
+    localConfigurationPath = TEST_NOTICE_CONFIG,
+    remoteConfigurationUrl = "http://127.0.0.1:9/didomi_config.json"
+)
 
 val targetApplication: Application
     get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application

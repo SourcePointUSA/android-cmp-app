@@ -24,6 +24,7 @@
     "notice": {
         "daysBeforeShowingAgain": 3,
         "enable": true,
+        "enableWebView": true,
         "type": "optin"
     },
     "preferences": {
