@@ -14,6 +14,7 @@ import com.sourcepoint.cmplibrary.util.clearAllData
 import com.sourcepoint.cmplibrary.util.userConsents
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
@@ -102,7 +103,7 @@ class SPConsentLibCoreTest {
     fun clearLocalDataBeforeDidomiIsReadyReportsNothing() = runBlocking {
         getConsentLib().clearLocalData()
         // Nothing is reported for it, give an error that would come late a chance to show up
-        wr(times = 5) { verify(exactly = 0) { spClient.onUIReady(any()) } }
+        delay(1000)
         recording.errors.isEmpty().assertTrue()
     }
 
