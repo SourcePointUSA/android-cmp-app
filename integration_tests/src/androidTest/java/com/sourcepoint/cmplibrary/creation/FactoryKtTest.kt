@@ -55,7 +55,7 @@ class FactoryKtTest {
     @Test
     fun loadMessageWithAPlainActivityCallsOnError() = runBlocking {
         // Didomi has to be ready first, then the Activity is rejected: give a slow network time to get there
-        make().loadMessage()
+        make(spConfig = spConfig(messageTimeout = 60_000)).loadMessage()
         wr(delay = 500, times = 60) {
             recording.errors.size.assertEquals(1)
             recording.errors.single().description.contains("requires a FragmentActivity").assertTrue()
