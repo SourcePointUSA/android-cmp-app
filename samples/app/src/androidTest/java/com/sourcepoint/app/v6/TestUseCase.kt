@@ -44,6 +44,12 @@ class TestUseCase {
             }
         }
 
+        fun checkAllPurposesOn() {
+            PM_ALL_PURPOSES.forEach { consent ->
+                checkDidomiPurposeState(consent, true)
+            }
+        }
+
         fun checkSomeConsentsOff() {
             CONSENT_LIST_2.forEach { consent ->
                 checkDidomiPurposeState(consent, false)

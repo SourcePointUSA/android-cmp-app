@@ -13,6 +13,7 @@ import com.example.uitestutil.assertNotNull
 import com.example.uitestutil.assertTrue
 import com.example.uitestutil.wr
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkAllCcpaConsentsOn
+import com.sourcepoint.app.v6.TestUseCase.Companion.checkAllPurposesOn
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkAllTogglesOFF
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkCustomCategoriesData
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkDeletedCustomCategoriesData
@@ -374,9 +375,12 @@ class MainActivityKotlinTest {
         wr(backup = { clickOnRefreshBtnActivity() }) { tapAcceptOnWebView() }
         wr { clickOnGdprReviewConsent() }
         wr(backup = { clickOnGdprReviewConsent() }) { tapToEnableSomeOption() }
+        wr { checkAllPurposesOn() }
         wr { tapSaveAndExitWebView() }
 
         wr { verify(exactly = 0) { spClient.onError(any()) } }
+        wr { verify(atLeast = 2) { spClient.onAction(any(), any()) } }
+        wr { verify(atLeast = 2) { spClient.onSpFinished(any()) } }
 
         wr {
             verify {
@@ -556,8 +560,13 @@ class MainActivityKotlinTest {
         )
         scenario = launchActivity()
 
-        wr { UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack() }
+        wr { verify { spClient.onUIReady(any()) } }
         wr { checkWebViewDisplayedGDPRFirstLayerMessage() }
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+        delay(1000)
+        checkWebViewDisplayedGDPRFirstLayerMessage()
+        verify(exactly = 0) { spClient.onUIFinished(any()) }
+        verify(exactly = 0) { spClient.onAction(any(), any()) }
     }
 
     @Test
