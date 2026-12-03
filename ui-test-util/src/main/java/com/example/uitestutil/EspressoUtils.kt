@@ -157,14 +157,15 @@ private const val PURPOSE_ROW = "//div[@class='didomi-consent-popup-data-process
 private const val AGREE = "text()='Agree' or text()='yes'"
 private const val DISAGREE = "text()='Disagree' or text()='no'"
 
-/** A purpose is on when its "agree" choice (yes, for US regulations) is aria-checked. */
+/** A purpose is on when its "agree" choice (yes, for US regulations) is checked and off when its "disagree" choice is checked. */
 @Throws(Throwable::class)
 fun checkDidomiPurposeState(purpose: String, selected: Boolean) {
+    val answer = if (selected) AGREE else DISAGREE
     onWebView()
         .withElement(
             findElement(
                 Locator.XPATH,
-                "${PURPOSE_ROW.format(purpose)}//button[@role='radio' and @aria-checked='$selected' and .//span[$AGREE]]"
+                "${PURPOSE_ROW.format(purpose)}//button[@role='radio' and @aria-checked='true' and .//span[$answer]]"
             )
         )
         .perform(webScrollIntoView())
