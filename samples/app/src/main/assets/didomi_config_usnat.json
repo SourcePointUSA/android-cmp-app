@@ -14,9 +14,7 @@
         {
           "id": "5e37fc3e56a5e60e003a7120",
           "didomiId": "5e37fc3e56a5e60e003a7120",
-          "name": {
-            "en": "Example Vendor 1"
-          },
+          "name": "Example Vendor 1",
           "policyUrl": "https://example-vendor-1.com/privacy",
           "namespaces": {
             "sp": "5e37fc3e56a5e60e003a7120"
@@ -30,9 +28,7 @@
         {
           "id": "602f88b0a228631ff1133d19",
           "didomiId": "602f88b0a228631ff1133d19",
-          "name": {
-            "en": "Example Vendor 2"
-          },
+          "name": "Example Vendor 2",
           "policyUrl": "https://example-vendor-2.com/privacy",
           "namespaces": {
             "sp": "602f88b0a228631ff1133d19"
@@ -46,9 +42,7 @@
         {
           "id": "5e71706f69966540e4554efd",
           "didomiId": "5e71706f69966540e4554efd",
-          "name": {
-            "en": "Example Vendor 3"
-          },
+          "name": "Example Vendor 3",
           "policyUrl": "https://example-vendor-3.com/privacy",
           "namespaces": {
             "sp": "5e71706f69966540e4554efd"
@@ -254,6 +248,7 @@
     ]
   },
   "notice": {
+    "enableWebView": true,
     "enable": true,
     "position": "popup",
     "content": {

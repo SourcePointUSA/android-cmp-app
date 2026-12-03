@@ -203,6 +203,7 @@
     ]
   },
   "notice": {
+    "enableWebView": true,
     "enable": true,
     "position": "popup",
     "content": {

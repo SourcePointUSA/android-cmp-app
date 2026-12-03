@@ -19,8 +19,7 @@ val customCategoriesDataStage = listOf("60657acc9c97c400122f21f3" to "Store and/
 val customVendorDataListProd = listOf("5ff4d000a228633ac048be41" to "Game Accounts")
 val customCategoriesDataProd = listOf(
     "608bad95d08d3112188e0e36" to "Create profiles for personalised advertising",
-    "608bad95d08d3112188e0e2f" to "Use limited data to select advertising",
-    "608bad95d08d3112188e0e3d" to "Use profiles to select personalised advertising"
+    "608bad95d08d3112188e0e2f" to "Use limited data to select advertising"
 )
 
 val appModule = module {
