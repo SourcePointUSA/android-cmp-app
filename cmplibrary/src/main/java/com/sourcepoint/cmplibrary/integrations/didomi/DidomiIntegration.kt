@@ -438,7 +438,7 @@ class DidomiIntegration(
 
     /** The US notices apply the user's choice without any click event: the action is inferred from the choice. */
     private fun reportInferredAction(view: View) {
-        val snapshot = consentSource.snapshot() ?: return
+        val snapshot = consentSource.snapshot()?.takeIf { it.mixed } ?: return
         val type = inferredChoiceAction(
             choiceChanged = snapshot.choiceSignature() != choiceAtUiReady,
             actionReported = actionReported,
