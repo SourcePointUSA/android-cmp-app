@@ -624,7 +624,7 @@ class MainActivityKotlinTest {
         }
     }
 
-    @Ignore("Didomi's local GDPR config writes no TC string on this setup: after Accept All IABTCF_gdprApplies is 0 and IABTCF_TCString, IABTCF_PurposeConsents, IABTCF_VendorConsents and the other TCF keys are missing; IABTCF_EnableAdvertiserConsentMode is a Boolean, not an Int")
+    @Ignore("Didomi SDK limitation, not fixable from the config: Didomi only enables the TCF when the SDK is a debug build or the notice config is downloaded from Didomi (ConfigurationRepository.handleCanBeEnabledFlag), so with a local config and a release SDK it stores IABTCF_gdprApplies = 0 and no TC string or other IABTCF_* purpose/vendor keys. See MIGRATION.md")
     @Test
     fun given_a_gdpr_consent_VERIFY_the_IABTCF_keys_are_saved() = runBlocking<Unit> {
         val spClient = mockk<SpClient>(relaxed = true)
@@ -637,7 +637,8 @@ class MainActivityKotlinTest {
 
         scenario.onActivity { activity ->
             getSharedPrefs(activity).run {
-                getInt("IABTCF_EnableAdvertiserConsentMode", -1).assertEquals(1)
+                // Didomi stores this flag as a Boolean
+                getBoolean("IABTCF_EnableAdvertiserConsentMode", false).assertTrue()
                 getInt("IABTCF_PurposeOneTreatment", -1).assertNotEquals(-1)
                 getInt("IABTCF_CmpSdkVersion", -1).assertNotEquals(-1)
                 getInt("IABTCF_CmpSdkID", -1).assertNotEquals(-1)
