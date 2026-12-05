@@ -12,14 +12,12 @@ import com.example.uitestutil.assertNotEquals
 import com.example.uitestutil.assertNotNull
 import com.example.uitestutil.assertTrue
 import com.example.uitestutil.wr
-import com.sourcepoint.app.v6.TestUseCase.Companion.checkAllCcpaConsentsOn
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkAllPurposesOn
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkAllTogglesOFF
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkCustomCategoriesData
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkDeletedCustomCategoriesData
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkSomeConsentsOff
 import com.sourcepoint.app.v6.TestUseCase.Companion.checkWebViewDisplayedGDPRFirstLayerMessage
-import com.sourcepoint.app.v6.TestUseCase.Companion.clickOnCcpaReviewConsent
 import com.sourcepoint.app.v6.TestUseCase.Companion.clickOnCustomConsent
 import com.sourcepoint.app.v6.TestUseCase.Companion.clickOnDeleteCustomConsent
 import com.sourcepoint.app.v6.TestUseCase.Companion.clickOnGdprReviewConsent
@@ -27,7 +25,6 @@ import com.sourcepoint.app.v6.TestUseCase.Companion.clickOnRefreshBtnActivity
 import com.sourcepoint.app.v6.TestUseCase.Companion.mockModule
 import com.sourcepoint.app.v6.TestUseCase.Companion.progRejectAll
 import com.sourcepoint.app.v6.TestUseCase.Companion.tapAcceptAllOnWebView
-import com.sourcepoint.app.v6.TestUseCase.Companion.tapAcceptCcpaOnWebView
 import com.sourcepoint.app.v6.TestUseCase.Companion.tapAcceptOnWebView
 import com.sourcepoint.app.v6.TestUseCase.Companion.tapCancelOnWebView
 import com.sourcepoint.app.v6.TestUseCase.Companion.tapOptionWebView
@@ -38,7 +35,6 @@ import com.sourcepoint.app.v6.TestUseCase.Companion.tapToDisableSomeConsent
 import com.sourcepoint.app.v6.TestUseCase.Companion.tapToEnableSomeOption
 import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.cmplibrary.SpClient
-import com.sourcepoint.cmplibrary.model.exposed.CcpaStatus
 import io.mockk.clearMocks
 import io.mockk.mockk
 import io.mockk.verify
@@ -188,89 +184,6 @@ class MainActivityKotlinTest {
             }
         }
 
-    }
-
-    @Ignore("Didomi rejects the legacy CCPA regulation ('The CCPA regulation is no longer valid. CPRA should be used instead.') and shows no notice")
-    @Test
-    fun given_a_ccpa_campaign_SHOW_message_and_ACCEPT_ALL() = runBlocking {
-        val spClient = mockk<SpClient>(relaxed = true)
-
-        loadKoinModules(
-            mockModule(
-                regulation = Regulation.CCPA,
-                spClientObserver = listOf(spClient)
-            )
-        )
-
-        scenario = launchActivity()
-
-        wr { tapAcceptOnWebView() }
-        wr { clickOnCcpaReviewConsent() }
-        wr { checkAllCcpaConsentsOn() }
-
-        verify(exactly = 0) { spClient.onError(any()) }
-        wr {
-            verify {
-                spClient.apply {
-                    onUIReady(any())
-                    onUIFinished(any())
-                    spClient.onAction(any(), withArg { it.pubData["pb_key"].assertEquals("pb_value") })
-                    onConsentReady(any())
-                    onSpFinished(withArg {
-                        it.ccpa!!.consent.applies.assertTrue()
-                        it.ccpa!!.consent.uuid.assertNotNull()
-                    })
-                }
-            }
-        }
-
-        wr {
-            scenario.onActivity {
-                getSharedPrefs(it).getString("IABUSPrivacy_String", null).assertEquals("1YNN")
-            }
-        }
-    }
-
-    @Ignore("Didomi rejects the legacy CCPA regulation ('The CCPA regulation is no longer valid. CPRA should be used instead.') and shows no notice")
-    @Test
-    fun given_a_ccpa_campaign_CHECK_the_different_status() = runBlocking {
-        val spClient = mockk<SpClient>(relaxed = true)
-
-        loadKoinModules(
-            mockModule(
-                regulation = Regulation.CCPA,
-                spClientObserver = listOf(spClient)
-            )
-        )
-
-        scenario = launchActivity()
-
-        wr { tapAcceptOnWebView() }
-        wr {
-            verify {
-                spClient.onSpFinished(withArg {
-                    it.ccpa!!.consent.applies.assertTrue()
-                    assertEquals(CcpaStatus.consentedAll, it.ccpa!!.consent.status)
-                })
-            }
-        }
-
-        wr { clickOnCcpaReviewConsent() }
-        wr { checkAllCcpaConsentsOn() }
-        wr { tapRejectAllWebView() }
-        wr {
-            verify {
-                spClient.onSpFinished(withArg {
-                    it.ccpa!!.consent.applies.assertTrue()
-                    assertEquals(CcpaStatus.rejectedAll, it.ccpa!!.consent.status)
-                })
-            }
-        }
-        wr {
-            scenario.onActivity {
-                getSharedPrefs(it).getString("IABUSPrivacy_String", null).assertEquals("1YYN")
-            }
-        }
     }
 
     @Test
@@ -587,40 +500,6 @@ class MainActivityKotlinTest {
 
         wr { verify(exactly = 1) { spClient.onConsentReady(any()) } }
         wr { verify(exactly = 2) { spClient.onSpFinished(any()) } }
-    }
-
-    @Ignore("Didomi rejects the legacy CCPA regulation ('The CCPA regulation is no longer valid. CPRA should be used instead.') and shows no notice")
-    @Test
-    fun given_a_ccpa_if_rejectedAll_from_PM_VERIFY_USPSTRING() = runBlocking {
-        val spClient = mockk<SpClient>(relaxed = true)
-
-        loadKoinModules(
-            mockModule(
-                regulation = Regulation.CCPA,
-                spClientObserver = listOf(spClient),
-            )
-        )
-
-        scenario = launchActivity()
-
-        wr { tapOptionWebView() }
-        wr(delay = 500) { tapRejectAllWebView() }
-
-        wr {
-            verify {
-                spClient.run {
-                    onSpFinished(withArg {
-                        it.ccpa!!.consent.applies.assertTrue()
-                        it.ccpa!!.consent.uuid.assertNotNull()
-                    })
-                }
-            }
-        }
-        wr {
-            scenario.onActivity {
-                getSharedPrefs(it).getString("IABUSPrivacy_String", null).assertEquals("1YYN")
-            }
-        }
     }
 
     @Ignore("Didomi SDK limitation, not fixable from the config: Didomi only enables the TCF when the SDK is a debug build or the notice config is downloaded from Didomi (ConfigurationRepository.handleCanBeEnabledFlag), so with a local config and a release SDK it stores IABTCF_gdprApplies = 0 and no TC string or other IABTCF_* purpose/vendor keys. See MIGRATION.md")
