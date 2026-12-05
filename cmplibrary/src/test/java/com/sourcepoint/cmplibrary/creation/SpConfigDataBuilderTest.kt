@@ -75,7 +75,8 @@ class SpConfigDataBuilderTest {
             noticeId = "test-notice-id",
             languageCode = "en",
             localConfigurationPath = "/path/to/config.json",
-            remoteConfigurationUrl = "https://example.com/config.json"
+            remoteConfigurationUrl = "https://example.com/config.json",
+            disableDidomiRemoteConfig = true
         )
 
         val spConf = config {
@@ -89,6 +90,7 @@ class SpConfigDataBuilderTest {
             languageCode.assertEquals("en")
             localConfigurationPath.assertEquals("/path/to/config.json")
             remoteConfigurationUrl.assertEquals("https://example.com/config.json")
+            disableDidomiRemoteConfig.assertEquals(true)
         }
     }
 }

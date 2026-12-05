@@ -8,6 +8,8 @@ package com.sourcepoint.cmplibrary.integrations.didomi
  * @param languageCode Language of the consent UI, e.g. `"fr"`. `null` uses the device language.
  * @param localConfigurationPath Path of a Didomi configuration file in the app assets. For development and testing only.
  * @param remoteConfigurationUrl URL of a Didomi configuration file. For development and testing only.
+ * @param disableDidomiRemoteConfig `true` stops Didomi from fetching its remote configuration, so only [localConfigurationPath]
+ * is used. For development and testing only.
  */
 data class DidomiConfig @JvmOverloads constructor(
     val apiKey: String,
@@ -15,6 +17,7 @@ data class DidomiConfig @JvmOverloads constructor(
     val languageCode: String? = null,
     val localConfigurationPath: String? = null,
     val remoteConfigurationUrl: String? = null,
+    val disableDidomiRemoteConfig: Boolean = false,
 ) {
     init {
         require(apiKey.isNotBlank()) { "DidomiConfig.apiKey must not be blank" }

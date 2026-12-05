@@ -19,6 +19,7 @@ class DidomiConfigTest {
         config.languageCode.assertNull()
         config.localConfigurationPath.assertNull()
         config.remoteConfigurationUrl.assertNull()
+        config.disableDidomiRemoteConfig.assertEquals(false)
     }
 
     @Test
@@ -32,6 +33,7 @@ class DidomiConfigTest {
         config.languageCode.assertNull()
         config.localConfigurationPath.assertNull()
         config.remoteConfigurationUrl.assertNull()
+        config.disableDidomiRemoteConfig.assertEquals(false)
     }
 
     @Test
@@ -41,7 +43,8 @@ class DidomiConfigTest {
             noticeId = "test-notice-id",
             languageCode = "en",
             localConfigurationPath = "assets/didomi-config.json",
-            remoteConfigurationUrl = "https://example.com/didomi-config.json"
+            remoteConfigurationUrl = "https://example.com/didomi-config.json",
+            disableDidomiRemoteConfig = true
         )
 
         config.assertNotNull()
@@ -50,6 +53,7 @@ class DidomiConfigTest {
         config.languageCode.assertEquals("en")
         config.localConfigurationPath.assertEquals("assets/didomi-config.json")
         config.remoteConfigurationUrl.assertEquals("https://example.com/didomi-config.json")
+        config.disableDidomiRemoteConfig.assertEquals(true)
     }
 
     @Test
