@@ -226,7 +226,7 @@ All `SpClient` callbacks now run on the **main thread**. Before, `onSpFinished` 
 
 `preferences` is always `null`.
 
-The legacy `ccpa` regulation is **not supported**. Didomi deprecated it ("The CCPA regulation is no longer valid. CPRA should be used instead.") and, with a notice configured for `ccpa`, only logs that warning: it does not show the notice, so no UI callback is delivered. Verified on an emulator with the sample's former CCPA local configuration. Use the `cpra` regulation (or another US state law) in the Didomi configuration instead: it is reported in `SPConsents.usNat`, never in `SPConsents.ccpa`, and there is no equivalent of `ccpa.uspstring` as a stand-alone campaign (the CCPA section is available in `usNat.consentStrings` and `usNat.gppData` when Didomi stores GPP).
+The legacy `ccpa` regulation is **not supported**. Didomi deprecated it ("The CCPA regulation is no longer valid. CPRA should be used instead.") and logs that warning. On an emulator, with the sample's former `ccpa` local configuration, no notice was shown (no `onUIReady`, no `onError`); the exact cause was not identified in the Didomi sources. Use the `cpra` regulation (or another US state law) in the Didomi configuration instead: it is reported in `SPConsents.usNat`, never in `SPConsents.ccpa`, and there is no equivalent of `ccpa.uspstring` as a stand-alone campaign (the CCPA section is available in `usNat.consentStrings` and `usNat.gppData` when Didomi stores GPP).
 
 GDPR:
 
