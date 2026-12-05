@@ -123,13 +123,39 @@ class DidomiConsentActionsTest {
     }
 
     @Test
-    fun `unknown ids fail without changing anything, even when others are known`() {
+    fun `unknown ids are skipped and reported once while the known ones are applied`() {
         val gateway = customGateway()
         val result = actions(gateway).updateCustomConsent(true, listOf("sp-v1", "nope"), listOf("sp-p1", "other"), emptyList())
-        assertNull(result)
-        assertTrue(gateway.commits.isEmpty())
+        assertEquals(true, result)
+        val change = gateway.commits.single()
+        assertEquals(setOf("google"), change.enableVendors)
+        assertEquals(setOf("cookies"), change.enablePurposes)
         assertEquals(1, errors.size)
         assertTrue(errors[0].contains("vendor nope") && errors[0].contains("purpose other"))
+        assertFalse(errors[0].contains("sp-v1"))
+    }
+
+    @Test
+    fun `unknown ids are skipped when revoking too`() {
+        val gateway = customGateway()
+        assertEquals(true, actions(gateway).updateCustomConsent(false, listOf("sp-v2", "nope"), emptyList(), emptyList()))
+        assertEquals(setOf("c:custom"), gateway.commits.single().disableVendors)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `known ids are still reported as unchanged when Didomi changed nothing`() {
+        val gateway = customGateway().apply { commitResult = false }
+        assertEquals(false, actions(gateway).updateCustomConsent(true, listOf("sp-v1", "nope"), emptyList(), emptyList()))
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `when no id is known nothing is applied and it fails`() {
+        val gateway = customGateway()
+        assertNull(actions(gateway).updateCustomConsent(true, listOf("nope"), listOf("other"), emptyList()))
+        assertTrue(gateway.commits.isEmpty())
+        assertEquals(1, errors.size)
     }
 
     @Test
