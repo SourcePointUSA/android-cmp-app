@@ -19,9 +19,7 @@ enum class Regulation(val localConfigurationPath: String) {
         apiKey = API_KEY,
         noticeId = NOTICE_ID,
         localConfigurationPath = localConfigurationPath,
-        // DidomiConfig cannot disable Didomi's remote configuration, which would win over the local file.
-        // A remote URL that never answers makes Didomi fall back to the local file.
-        remoteConfigurationUrl = UNREACHABLE_REMOTE_CONFIGURATION_URL
+        disableDidomiRemoteConfig = true
     )
 
     fun spConfig(): SpConfig = config {
@@ -33,7 +31,6 @@ enum class Regulation(val localConfigurationPath: String) {
         const val EXTRA = "regulation"
         const val API_KEY = "eea5ad63-29d4-4552-9dac-2edebe1fe518"
         const val NOTICE_ID = "BVP3EcHb"
-        private const val UNREACHABLE_REMOTE_CONFIGURATION_URL = "http://127.0.0.1:9/didomi_config.json"
 
         fun fromName(name: String?): Regulation? = values().firstOrNull { it.name.equals(name, ignoreCase = true) }
 
