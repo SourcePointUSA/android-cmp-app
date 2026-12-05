@@ -219,12 +219,14 @@ All `SpClient` callbacks now run on the **main thread**. Before, `onSpFinished` 
 | Didomi regulation | Filled in `SPConsents` |
 |---|---|
 | GDPR | `gdpr`. Also `globalcmp` when the notice has no TCF and no GPP string. |
-| CCPA (deprecated in Didomi) | `ccpa` |
+| CCPA (legacy `ccpa`, deprecated in Didomi) | `ccpa` (see below, not supported) |
 | CPRA and the other US state laws | `usNat` (never `ccpa`). Also `globalcmp` when the notice is mixed and there is no USNat GPP section. |
 | Custom | `globalcmp` only |
 | None | nothing |
 
 `preferences` is always `null`.
+
+The legacy `ccpa` regulation is **not supported**. Didomi deprecated it ("The CCPA regulation is no longer valid. CPRA should be used instead.") and, with a notice configured for `ccpa`, only logs that warning: it does not show the notice, so no UI callback is delivered. Verified on an emulator with the sample's former CCPA local configuration. Use the `cpra` regulation (or another US state law) in the Didomi configuration instead: it is reported in `SPConsents.usNat`, never in `SPConsents.ccpa`, and there is no equivalent of `ccpa.uspstring` as a stand-alone campaign (the CCPA section is available in `usNat.consentStrings` and `usNat.gppData` when Didomi stores GPP).
 
 GDPR:
 
