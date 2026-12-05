@@ -549,4 +549,21 @@ class DidomiConsentMapperTest {
     }
 
     // endregion
+
+    @Test
+    fun `us choice stored as legitimate interest maps to a consent to all`() {
+        val snapshot = us().copy(
+            shouldCollect = false,
+            userId = "uid",
+            created = "2024-01-01T00:00:00Z",
+            requiredVendors = listOf(DidomiVendor("v1", DidomiNamespaces("sp-v1"), purposeIds = listOf("p1"))),
+            requiredPurposes = listOf(DidomiPurpose("p1", DidomiNamespaces("sp-p1"))),
+            vendors = mapOf("v1" to true),
+            purposes = mapOf("p1" to true),
+        )
+        val consent = DidomiConsentMapper({ snapshot }).mapToSourcepoint().usNat!!.consent
+        assertEquals("uid", consent.uuid)
+        assertEquals(true, consent.consentStatus?.consentedToAll)
+        assertEquals(listOf("sp-v1"), consent.vendors!!.map { it.id })
+    }
 }

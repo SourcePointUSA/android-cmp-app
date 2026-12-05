@@ -96,4 +96,35 @@ class DidomiConsentSourceTest {
         }
         assertEquals(listOf("used"), result.map { it.id })
     }
+
+    @Test
+    fun `a US user with a stored choice has nothing left to collect`() {
+        assertEquals(false, DidomiConsentSource.effectiveShouldCollect(didomiShouldCollect = true, mixed = true, hasAnyStatus = true))
+        assertEquals(true, DidomiConsentSource.effectiveShouldCollect(didomiShouldCollect = true, mixed = true, hasAnyStatus = false))
+        assertEquals(true, DidomiConsentSource.effectiveShouldCollect(didomiShouldCollect = true, mixed = false, hasAnyStatus = true))
+        assertEquals(false, DidomiConsentSource.effectiveShouldCollect(didomiShouldCollect = false, mixed = true, hasAnyStatus = false))
+    }
+
+    @Test
+    fun `legitimate interest choices turn purposes on or off`() {
+        val purposes = mapOf("a" to false, "b" to false, "c" to true, "d" to true)
+        val result = DidomiConsentSource.withLegitimateInterestChoices(purposes, legIntEnabled = listOf("a"), legIntDisabled = listOf("d"))
+        assertEquals(mapOf("a" to true, "b" to false, "c" to true, "d" to false), result)
+    }
+
+    @Test
+    fun `vendors follow their purposes`() {
+        val required = listOf(
+            DidomiVendor("v1", purposeIds = listOf("a", "b")),
+            DidomiVendor("v2", purposeIds = listOf("a", "c")),
+            DidomiVendor("v3", purposeIds = listOf("unknown")),
+            DidomiVendor("v4"),
+        )
+        val result = DidomiConsentSource.vendorsFollowingPurposes(
+            vendors = mapOf("v1" to false, "v2" to false, "v3" to false, "v4" to true, "other" to false),
+            requiredVendors = required,
+            purposes = mapOf("a" to true, "b" to true, "c" to false),
+        )
+        assertEquals(mapOf("v1" to true, "v2" to false, "v3" to false, "v4" to true, "other" to false), result)
+    }
 }

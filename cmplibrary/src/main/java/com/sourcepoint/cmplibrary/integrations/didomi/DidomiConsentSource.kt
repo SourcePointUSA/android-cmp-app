@@ -34,33 +34,53 @@ internal class DidomiConsentSource(
             // The currently applicable regulation first, the stored status regulation as fallback
             val configuration = didomi.applicableRegulationConfiguration ?: status.regulationConfiguration
             val regulation = if (status.regulation == Regulation.CUSTOM) "custom" else status.regulation.value.lowercase()
+            val mixed = configuration?.mixed ?: status.regulation.mixed
+            val requiredVendors = didomi.requiredVendors.map {
+                DidomiVendor(
+                    id = it.id,
+                    namespaces = DidomiNamespaces(sp = it.namespaces?.sp),
+                    purposeIds = it.purposeIds,
+                    legIntPurposeIds = it.legIntPurposeIds,
+                    specialFeatureIds = it.specialFeatureIds,
+                )
+            }
+            var purposes = status.purposes.mapValues { it.value.enabled }
+            var vendors = status.vendors.mapValues { it.value.enabled }
+            if (mixed) {
+                // US notices record the choices as legitimate interest, which `currentUserStatus` does not look at
+                @Suppress("DEPRECATION")
+                val legInt = runCatching { didomi.userStatus.purposes.legitimateInterest }.getOrNull()
+                if (legInt != null) purposes = withLegitimateInterestChoices(purposes, legInt.enabled, legInt.disabled)
+                vendors = vendorsFollowingPurposes(vendors, requiredVendors, purposes)
+            }
             DidomiConsentSnapshot(
                 regulation = regulation,
                 regulationName = (configuration?.regulationName ?: regulation).lowercase(),
-                mixed = configuration?.mixed ?: status.regulation.mixed,
-                shouldCollect = didomi.shouldUserStatusBeCollected(),
+                mixed = mixed,
+                shouldCollect = shouldCollect(mixed),
                 userId = status.userId,
                 created = status.created,
                 updated = status.updated,
                 consentString = status.consentString,
                 additionalConsent = status.additionalConsent,
                 gpp = readGpp(status.gppString),
-                vendors = status.vendors.mapValues { it.value.enabled },
-                purposes = status.purposes.mapValues { it.value.enabled },
-                requiredVendors = didomi.requiredVendors.map {
-                    DidomiVendor(
-                        id = it.id,
-                        namespaces = DidomiNamespaces(sp = it.namespaces?.sp),
-                        purposeIds = it.purposeIds,
-                        legIntPurposeIds = it.legIntPurposeIds,
-                        specialFeatureIds = it.specialFeatureIds,
-                    )
-                },
+                vendors = vendors,
+                purposes = purposes,
+                requiredVendors = requiredVendors,
                 requiredPurposes = toSnapshotPurposes(withStatusPurposes(didomi.requiredPurposes, status.purposes.keys, didomi::getPurpose)),
                 iabStorage = readIabStorage(),
             )
         }.getOrNull()
     }
+
+    /** Whether a choice is still to be collected, see [effectiveShouldCollect]. Throws while Didomi is not ready. */
+    fun shouldCollect(): Boolean {
+        val mixed = didomi.applicableRegulationConfiguration?.mixed ?: didomi.currentUserStatus.regulation.mixed
+        return shouldCollect(mixed)
+    }
+
+    private fun shouldCollect(mixed: Boolean): Boolean =
+        effectiveShouldCollect(didomi.shouldUserStatusBeCollected(), mixed, runCatching { didomi.hasAnyStatus }.getOrDefault(false))
 
     private fun readGpp(didomiGppString: String): Map<String, String> {
         val all = runCatching { prefs?.all }.getOrNull() ?: return emptyMap()
@@ -75,6 +95,37 @@ internal class DidomiConsentSource(
     }
 
     internal companion object {
+        /**
+         * Didomi keeps asking for a choice while the consent half of the user status is incomplete (and the notice
+         * redisplay delay is 0). The US notices store their choices as legitimate interest, so that half stays
+         * incomplete after any choice. A US user with a stored choice has made it.
+         */
+        fun effectiveShouldCollect(didomiShouldCollect: Boolean, mixed: Boolean, hasAnyStatus: Boolean): Boolean =
+            didomiShouldCollect && !(mixed && hasAnyStatus)
+
+        /** A purpose is on when it was accepted (consent or legitimate interest) and not refused as legitimate interest. */
+        fun withLegitimateInterestChoices(
+            purposes: Map<String, Boolean>,
+            legIntEnabled: Collection<String>,
+            legIntDisabled: Collection<String>,
+        ): Map<String, Boolean> = purposes.mapValues { (id, enabled) -> (enabled || id in legIntEnabled) && id !in legIntDisabled }
+
+        /**
+         * US notices have no choice per vendor: a vendor is on when all its purposes that have a status are on.
+         * Vendors without such purposes keep their own status.
+         */
+        fun vendorsFollowingPurposes(
+            vendors: Map<String, Boolean>,
+            requiredVendors: List<DidomiVendor>,
+            purposes: Map<String, Boolean>,
+        ): Map<String, Boolean> {
+            val lookup = requiredVendors.associateBy { it.id }
+            return vendors.mapValues { (id, enabled) ->
+                val states = lookup[id]?.let { (it.purposeIds + it.legIntPurposeIds).mapNotNull { purposeId -> purposes[purposeId] } }.orEmpty()
+                if (states.isEmpty()) enabled else enabled || !states.contains(false)
+            }
+        }
+
         /** Only custom purposes of the notice config carry `namespaces.sp`, standard IAB purposes and special features have none. */
         fun toSnapshotPurposes(purposes: Collection<Purpose>): List<DidomiPurpose> = purposes.map {
             DidomiPurpose(id = it.id, namespaces = DidomiNamespaces(sp = it.namespaces?.sp))
