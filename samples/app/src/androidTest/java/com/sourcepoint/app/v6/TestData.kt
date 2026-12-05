@@ -1,14 +1,6 @@
 package com.sourcepoint.app.v6
 
-import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
-
 object TestData {
-
-    // Didomi is the engine behind the SDK, so every SpConfig needs it
-    val DIDOMI_CONFIG = DidomiConfig(
-        apiKey = "eea5ad63-29d4-4552-9dac-2edebe1fe518",
-        noticeId = "BVP3EcHb"
-    )
 
     val CONSENT_LIST_2 = listOf(
         "Store and/or access information on a device",
@@ -28,6 +20,15 @@ object TestData {
         "Create profiles for personalised advertising",
         "Understand audiences through statistics or combinations of data from different sources",
         "Our Custom Purpose",
+    )
+
+    // Didomi keeps Save disabled until every purpose of the preferences has an answer
+    val PM_ALL_PURPOSES = PM_CONSENT_LIST + listOf(
+        "GCM Analytics Storage",
+        "GCM Ad Storage",
+        "GCM Ad User Data",
+        "GCM Ad Personalization",
+        "Use limited data to select advertising",
     )
 
     val VENDORS_LIST = listOf(
@@ -69,13 +70,13 @@ object TestData {
     var ZUSTIMMEN = "Zustimmen"
     var REJECT = "Reject"
     var OPTIONS = "Options"
-    var CANCEL = "Cancel"
+    const val CLOSE_PREFERENCES_XPATH = "//a[contains(@class, 'didomi-popup-close')]"
     var TITLE_GDPR = "GDPR Message"
     var SETTINGS_OTT_EN = "Manage Preferences"
     var ACCEPT_ALL = "Accept"
     var NETWORK = "Network"
     var REJECT_ALL = "Reject All"
-    var SAVE_AND_EXIT = "Save & Exit"
+    var SAVE_AND_EXIT = "Save"
     var PRIVACY_MANAGER = "privacy-manager"
     var SITE_VENDORS = "Site Vendors"
     var FEATURES = "Features"

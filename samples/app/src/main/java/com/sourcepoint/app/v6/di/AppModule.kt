@@ -2,12 +2,10 @@ package com.sourcepoint.app.v6.di
 
 import android.content.Context
 import com.sourcepoint.app.v6.core.DataProvider
+import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.app.v6.core.create
 import com.sourcepoint.cmplibrary.SpClient
-import com.sourcepoint.cmplibrary.creation.config
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
-import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
-import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SpConfig
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
@@ -21,8 +19,7 @@ val customCategoriesDataStage = listOf("60657acc9c97c400122f21f3" to "Store and/
 val customVendorDataListProd = listOf("5ff4d000a228633ac048be41" to "Game Accounts")
 val customCategoriesDataProd = listOf(
     "608bad95d08d3112188e0e36" to "Create profiles for personalised advertising",
-    "608bad95d08d3112188e0e2f" to "Use limited data to select advertising",
-    "608bad95d08d3112188e0e3d" to "Use profiles to select personalised advertising"
+    "608bad95d08d3112188e0e2f" to "Use limited data to select advertising"
 )
 
 val appModule = module {
@@ -60,17 +57,7 @@ val appModule = module {
         }
     }
 
-    single<SpConfig> {
-        config {
-            messLanguage = MessageLanguage.ENGLISH
-
-            // Didomi is required
-            addDidomiConfig(DidomiConfig(
-                apiKey = "eea5ad63-29d4-4552-9dac-2edebe1fe518",
-                noticeId = "BVP3EcHb"
-            ))
-        }
-    }
+    single<SpConfig> { Regulation.GDPR.spConfig() }
 
     single(qualifier = named("prod")) { false }
 
