@@ -13,6 +13,8 @@ android {
         minSdk = 23
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Didomi is a process-wide singleton: every test runs in a fresh process with clean app data
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
         consumerProguardFiles("consumer-rules.pro")
     }
 
@@ -24,6 +26,9 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+    testOptions {
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

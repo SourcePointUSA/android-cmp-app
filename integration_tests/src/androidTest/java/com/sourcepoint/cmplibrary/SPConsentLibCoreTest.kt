@@ -2,47 +2,136 @@ package com.sourcepoint.cmplibrary
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.uitestutil.assertEquals
+import com.example.uitestutil.assertNull
+import com.example.uitestutil.assertTrue
 import com.example.uitestutil.wr
 import com.sourcepoint.cmplibrary.exception.RenderingAppException
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
+import com.sourcepoint.cmplibrary.model.exposed.SPConsents
+import com.sourcepoint.cmplibrary.util.clearAllData
+import com.sourcepoint.cmplibrary.util.userConsents
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.concurrent.thread
 
 // Consent collection and UI are handled by Didomi, so what's covered here is what SpConsentLibMobileCore does on its own.
+// The integration is never initialized, so Didomi is not ready and nothing here depends on the network.
 // Flows that need Didomi's UI belong in the sample app's UI tests.
 @RunWith(AndroidJUnit4::class)
 class SPConsentLibCoreTest {
-    private val spClient = mockk<SpClient>(relaxed = true)
+    private val recording = RecordingSpClient()
+    private val spClient = recording.client
     private val context = InstrumentationRegistry.getInstrumentation().context
+    private var consentLib: SpConsentLib? = null
 
-    private fun getConsentLib(spClient: SpClient = this.spClient): SpConsentLib = SpConsentLibMobileCore(
+    private fun getConsentLib(): SpConsentLib = SpConsentLibMobileCore(
         activity = null,
         context = context,
         spClient = spClient,
         didomiIntegration = DidomiIntegration(DidomiConfig(apiKey = "test-api-key"), spClient),
-    )
+    ).also { consentLib = it }
+
+    @After
+    fun tearDown() {
+        consentLib?.dispose()
+    }
 
     @Test
     fun loadMessageCallsOnErrorIfThereIsNoActivity() = runBlocking {
-        val client = spClient
-        getConsentLib(spClient = client).loadMessage()
+        getConsentLib().loadMessage()
         wr {
-            verify(exactly = 0) { client.onUIReady(any()) }
-            verify(exactly = 1) { client.onError(ofType<RenderingAppException>()) }
+            verify(exactly = 0) { spClient.onUIReady(any()) }
+            recording.errors.size.assertEquals(1)
+            (recording.errors.single() is RenderingAppException).assertTrue()
+            recording.errors.single().description.assertEquals("Activity not available for Didomi integration")
         }
     }
 
     @Test
     fun loadPrivacyManagerCallsOnErrorIfThereIsNoActivity() = runBlocking {
-        val client = spClient
-        getConsentLib(spClient = client).loadPrivacyManager(pmId = "123")
+        getConsentLib().loadPrivacyManager(pmId = "123")
         wr {
-            verify(exactly = 0) { client.onUIReady(any()) }
-            verify(exactly = 1) { client.onError(ofType<RenderingAppException>()) }
+            verify(exactly = 0) { spClient.onUIReady(any()) }
+            recording.errors.size.assertEquals(1)
+            (recording.errors.single() is RenderingAppException).assertTrue()
+            recording.errors.single().description.assertEquals("Activity not available for Didomi integration")
         }
+    }
+
+    @Test
+    fun rejectAllCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+        getConsentLib().rejectAll()
+        wr {
+            recording.errors.size.assertEquals(1)
+            (recording.errors.single() is RenderingAppException).assertTrue()
+            recording.errors.single().description.contains("not ready").assertTrue()
+        }
+        verify(exactly = 0) { spClient.onConsentReady(any()) }
+    }
+
+    @Test
+    fun customConsentGDPRCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+        var succeeded = false
+        getConsentLib().customConsentGDPR(listOf("vendor"), listOf("purpose"), emptyList()) { succeeded = true }
+        wr {
+            recording.errors.size.assertEquals(1)
+            recording.errors.single().description.contains("customConsentGDPR").assertTrue()
+            recording.errors.single().description.contains("not ready").assertTrue()
+        }
+        succeeded.assertEquals(false)
+    }
+
+    @Test
+    fun deleteCustomConsentToCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+        var succeeded = false
+        getConsentLib().deleteCustomConsentTo(listOf("vendor"), emptyList(), emptyList()) { succeeded = true }
+        wr {
+            recording.errors.size.assertEquals(1)
+            recording.errors.single().description.contains("deleteCustomConsentTo").assertTrue()
+        }
+        succeeded.assertEquals(false)
+    }
+
+    @Test
+    fun clearLocalDataBeforeDidomiIsReadyReportsNothing() = runBlocking {
+        getConsentLib().clearLocalData()
+        // Nothing is reported for it, give an error that would come late a chance to show up
+        delay(1000)
+        recording.errors.isEmpty().assertTrue()
+    }
+
+    @Test
+    fun userConsentsHasNoCampaignsBeforeDidomiIsReady() {
+        userConsents().assertEquals(SPConsents())
+        userConsents().gdpr.assertNull()
+    }
+
+    @Test
+    fun clearAllDataRemovesIabKeysFromAnyThread() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val prefs = application.getSharedPreferences("${application.packageName}_preferences", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("IABTCF_TCString", "tc")
+            .putString("IABGPP_HDR_GppString", "gpp")
+            .putString("IABUSPrivacy_String", "1---")
+            .putString("unrelated", "kept")
+            .commit()
+
+        var failure: Throwable? = null
+        thread { runCatching { @Suppress("DEPRECATION") clearAllData(application) }.onFailure { failure = it } }.join()
+
+        failure.assertNull()
+        prefs.contains("IABTCF_TCString").assertEquals(false)
+        prefs.contains("IABGPP_HDR_GppString").assertEquals(false)
+        prefs.contains("IABUSPrivacy_String").assertEquals(false)
+        prefs.getString("unrelated", null).assertEquals("kept")
+        prefs.edit().remove("unrelated").commit()
     }
 }
