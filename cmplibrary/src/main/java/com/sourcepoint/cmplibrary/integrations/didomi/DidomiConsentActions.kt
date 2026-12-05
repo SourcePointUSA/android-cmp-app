@@ -73,8 +73,8 @@ internal class DidomiConsentActions(
     }
 
     /**
-     * Grants or revokes consent to Sourcepoint vendors and purposes (legitimate interest ones included) on top of the
-     * current consent. Didomi decides the legal basis, so a purpose given as either is changed on all the bases it has.
+     * Grants or revokes consent to vendors and purposes (legitimate interest ones included) on top of the
+     * current consent, given by Sourcepoint id or Didomi id. Didomi decides the legal basis, so a purpose given as either is changed on all the bases it has.
      * Ids unknown to Didomi are skipped and reported together in one error, the known ones are still applied. When
      * none of the given ids is known, nothing is applied and that is a failure.
      * @return null when nothing was applied (reported as an error), true when Didomi changed the consent (its consent
@@ -89,8 +89,8 @@ internal class DidomiConsentActions(
         val action = if (grant) "customConsentGDPR" else "deleteCustomConsentTo"
         if (!didomi.isReady) return onErrorNull("Didomi SDK is not ready: $action was ignored")
         return try {
-            val vendorIds = resolveSpIds(vendors, didomi.requiredVendors())
-            val purposeIds = resolveSpIds(categories + legIntCategories, didomi.requiredPurposes())
+            val vendorIds = resolveCustomConsentIds(vendors, didomi.requiredVendors())
+            val purposeIds = resolveCustomConsentIds(categories + legIntCategories, didomi.requiredPurposes())
             val unknown = vendorIds.unknown.map { "vendor $it" } + purposeIds.unknown.map { "purpose $it" }
             if (unknown.isNotEmpty()) {
                 val known = vendorIds.didomiIds.size + purposeIds.didomiIds.size

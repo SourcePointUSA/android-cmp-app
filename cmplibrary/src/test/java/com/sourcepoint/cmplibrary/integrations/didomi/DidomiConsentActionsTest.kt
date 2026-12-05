@@ -159,15 +159,29 @@ class DidomiConsentActionsTest {
     }
 
     @Test
-    fun `a Didomi id is never taken for a Sourcepoint id`() {
+    fun `Didomi ids are accepted too, also for entities without a Sourcepoint id`() {
         val gateway = customGateway()
-        // "google" and "cookies" are Didomi ids, "no-sp-vendor" has no Sourcepoint id at all
-        assertNull(actions(gateway).updateCustomConsent(true, listOf("google"), emptyList(), emptyList()))
-        assertNull(actions(gateway).updateCustomConsent(true, listOf("no-sp-vendor"), emptyList(), emptyList()))
-        assertNull(actions(gateway).updateCustomConsent(true, emptyList(), listOf("cookies"), emptyList()))
-        assertNull(actions(gateway).updateCustomConsent(true, emptyList(), listOf("no-sp-purpose"), emptyList()))
-        assertTrue(gateway.commits.isEmpty())
-        assertEquals(4, errors.size)
+        val result = actions(gateway).updateCustomConsent(true, listOf("google", "no-sp-vendor"), listOf("cookies"), listOf("no-sp-purpose"))
+        assertEquals(true, result)
+        val change = gateway.commits.single()
+        assertEquals(setOf("google", "no-sp-vendor"), change.enableVendors)
+        assertEquals(setOf("cookies", "no-sp-purpose"), change.enablePurposes)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `Sourcepoint ids and Didomi ids can be mixed`() {
+        val gateway = customGateway()
+        actions(gateway).updateCustomConsent(false, listOf("sp-v1", "c:custom"), emptyList(), emptyList())
+        assertEquals(setOf("google", "c:custom"), gateway.commits.single().disableVendors)
+    }
+
+    @Test
+    fun `a Sourcepoint id wins over a Didomi id of another entity`() {
+        // "google" is the Didomi id of the first vendor but the Sourcepoint id of the second
+        val gateway = FakeGateway(vendors = listOf(DidomiEntityIds("google", "sp-v1"), DidomiEntityIds("other", "google")))
+        actions(gateway).updateCustomConsent(true, listOf("google"), emptyList(), emptyList())
+        assertEquals(setOf("other"), gateway.commits.single().enableVendors)
     }
 
     @Test
