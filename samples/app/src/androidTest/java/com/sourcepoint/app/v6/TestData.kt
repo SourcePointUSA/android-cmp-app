@@ -22,14 +22,14 @@ object TestData {
         "Our Custom Purpose",
     )
 
-    // Didomi keeps Save disabled until every purpose of the preferences has an answer
-    val PM_ALL_PURPOSES = PM_CONSENT_LIST + listOf(
+    // Didomi keeps Save disabled until every purpose of the preferences (the 9 in
+    // didomi_config_gdpr.json) has an answer, so the helpers answer all of them
+    val PM_ALL_PURPOSES = (PM_CONSENT_LIST + listOf(
         "GCM Analytics Storage",
         "GCM Ad Storage",
         "GCM Ad User Data",
         "GCM Ad Personalization",
-        "Use limited data to select advertising",
-    )
+    )).distinct()
 
     val VENDORS_LIST = listOf(
         "Unruly Group LLC",
