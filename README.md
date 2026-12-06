@@ -1105,6 +1105,10 @@ Google additional consent is a concept created by Google and the IAB Framework t
 
 Google additional consent is supported in our mobile SDKs and is stored in the `IABTCF_AddtlConsent` key in the user's local storage. Look for the key in the user's local storage and pass the value to Google's SDKs.
 
+### Testing with a local Didomi configuration
+
+With `DidomiConfig.localConfigurationPath` (or `remoteConfigurationUrl`) on a release build of the Didomi SDK, Didomi does not enable the TCF: it stores `IABTCF_gdprApplies = 0` and only `IABTCF_CmpSdkID`, with no `IABTCF_TCString`, `IABTCF_PurposeConsents` or `IABTCF_VendorConsents`. This comes from Didomi's own check (`ConfigurationRepository.handleCanBeEnabledFlag`, read from its source; not reproduced with a debug Didomi build). A configuration hosted by Didomi, as used in production, is not affected. See the known gaps in [MIGRATION.md](MIGRATION.md).
+
 ## Global Privacy Platform Multi-State Privacy (MSPA) options
 
 The MSPA options (covered transaction, opt-out option mode and service provider mode) are no longer set from the app. `SpGppConfig` and `spGppConfig` / `addGppConfig(...)` were removed: configure them in the Didomi console. The GPP data is stored by Didomi under the standard `IABGPP_*` keys.
