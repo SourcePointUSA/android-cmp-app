@@ -37,6 +37,19 @@ internal fun backPressAction(dismissMessageOnBackPress: Boolean, preferencesDisp
 }
 
 /**
+ * The action for a choice that Didomi applied without emitting any click event (the US notices do not emit one), `null`
+ * when there is nothing to report: the choice did not change while the UI was displayed, an action was already reported
+ * or no purpose has a status. The choice tells the action apart: all purposes on is [ActionType.ACCEPT_ALL], none is
+ * [ActionType.REJECT_ALL], and anything else [ActionType.SAVE_AND_EXIT].
+ */
+internal fun inferredChoiceAction(choiceChanged: Boolean, actionReported: Boolean, purposes: Collection<Boolean>): ActionType? = when {
+    !choiceChanged || actionReported || purposes.isEmpty() -> null
+    !purposes.contains(false) -> ActionType.ACCEPT_ALL
+    !purposes.contains(true) -> ActionType.REJECT_ALL
+    else -> ActionType.SAVE_AND_EXIT
+}
+
+/**
  * Builds the action handed to `SpClient.onAction`. Didomi has no Sourcepoint message, so [ConsentAction.messageId] is
  * empty. [pubData] is copied, so that what the client does to the action never leaks into the next one.
  */

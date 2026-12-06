@@ -63,6 +63,10 @@ class DidomiIntegration(
 
     private var currentView: View? = null
 
+    // Of the displayed UI: whether an action was reported, and the user's choice when it was displayed
+    private var actionReported = false
+    private var choiceAtUiReady: String? = null
+
     // Sent along with every action of the user, as given to the last load that was not ignored
     private var pubData: JSONObject? = null
     private var initialized = false
@@ -288,7 +292,7 @@ class DidomiIntegration(
      * Check if consent should be collected.
      */
     fun shouldCollectConsent(): Boolean {
-        return didomi.shouldUserStatusBeCollected()
+        return consentSource.shouldCollect()
     }
 
     /**
@@ -322,6 +326,8 @@ class DidomiIntegration(
                 if (!disposed) {
                     cancelTimeout()
                     currentView = view
+                    actionReported = false
+                    choiceAtUiReady = consentSource.snapshot()?.choiceSignature()
                     view.handleBackPress()
                     spClient.onUIReady(view)
                     view.post { view.requestFocus() }
@@ -332,6 +338,7 @@ class DidomiIntegration(
         eventAdapter.onConsentUIFinished = { view ->
             onMain {
                 if (!disposed) {
+                    reportInferredAction(view)
                     spClient.onUIFinished(view)
                     if (currentView === view) currentView = null
                     if (!consentWasReset) spClient.onSpFinished(getUserConsents())
@@ -341,6 +348,7 @@ class DidomiIntegration(
 
         eventAdapter.onAction = { type ->
             onMain {
+                if (currentView != null) actionReported = true
                 reportUserAction(
                     type = type,
                     view = currentView,
@@ -417,6 +425,7 @@ class DidomiIntegration(
     private fun onBackPressed() {
         val preferencesDisplayed = runCatching { didomi.isPreferencesVisible() }.getOrDefault(false)
         val type = backPressAction(dismissMessageOnBackPress, preferencesDisplayed) ?: return
+        actionReported = true
         reportUserAction(
             type = type,
             view = currentView,
@@ -427,6 +436,26 @@ class DidomiIntegration(
             spClient.onAction(view, action)
         }
         dismissUi().forEach { Log.w(TAG, it) }
+    }
+
+    /** The US notices apply the user's choice without any click event: the action is inferred from the choice. */
+    private fun reportInferredAction(view: View) {
+        val snapshot = consentSource.snapshot()?.takeIf { it.mixed } ?: return
+        val type = inferredChoiceAction(
+            choiceChanged = snapshot.choiceSignature() != choiceAtUiReady,
+            actionReported = actionReported,
+            purposes = snapshot.purposes.values,
+        ) ?: return
+        actionReported = true
+        reportUserAction(
+            type = type,
+            view = view,
+            pubData = pubData,
+            languageCode = languageCode,
+            isActive = !disposed && !consentWasReset,
+        ) { actionView, action ->
+            spClient.onAction(actionView, action)
+        }
     }
 
     private fun isConsentUIDisplayed(): Boolean =

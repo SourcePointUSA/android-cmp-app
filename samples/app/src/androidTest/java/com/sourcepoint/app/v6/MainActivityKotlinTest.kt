@@ -84,7 +84,6 @@ class MainActivityKotlinTest {
         wr { checkAllTogglesOFF() }
     }
 
-    @Ignore("Didomi stores the GPP string after Accept All but the SDK reports no onAction and an empty usNat (uuid, statuses, consentStrings): the snapshot still has shouldCollect = true")
     @Test
     fun given_a_USNAT_campaign_SHOW_message_and_ACCEPT_ALL() = runBlocking {
         val spClient = mockk<SpClient>(relaxed = true)

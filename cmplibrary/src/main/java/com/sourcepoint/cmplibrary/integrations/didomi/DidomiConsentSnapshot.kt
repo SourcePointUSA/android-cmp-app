@@ -11,7 +11,10 @@ internal data class DidomiConsentSnapshot(
     val regulationName: String = regulation,
     /** Whether the applicable regulation is a US (mixed) one. */
     val mixed: Boolean = false,
-    /** Didomi's `shouldUserStatusBeCollected()`: true until the user made a choice. */
+    /**
+     * Whether a choice is still to be collected: Didomi's `shouldUserStatusBeCollected()`, except for US regulations
+     * where it is false as soon as the user has any stored choice, see [DidomiConsentSource.effectiveShouldCollect].
+     */
     val shouldCollect: Boolean = false,
     val userId: String = "",
     val created: String = "",
@@ -32,7 +35,10 @@ internal data class DidomiConsentSnapshot(
     val requiredPurposes: List<DidomiPurpose> = emptyList(),
     /** Values (String or Number only) of the IAB keys in the default SharedPreferences. */
     val iabStorage: Map<String, Any?> = emptyMap(),
-)
+) {
+    /** Changes whenever the user's choice does, used to tell whether a choice was made while a UI was displayed. */
+    fun choiceSignature(): String = listOf(updated, gpp["IABGPP_HDR_GppString"].orEmpty(), purposes.toSortedMap().toString()).joinToString("|")
+}
 
 /** Mirrors Didomi's `namespaces` (only what the mapper needs): `sp` is the Sourcepoint id of the vendor or purpose. */
 internal data class DidomiNamespaces(val sp: String? = null)

@@ -129,4 +129,18 @@ class DidomiReportUserActionTest {
         assertNull(backPressAction(dismissMessageOnBackPress = false, preferencesDisplayed = false))
         assertNull(backPressAction(dismissMessageOnBackPress = false, preferencesDisplayed = true))
     }
+
+    @Test
+    fun `a choice made without a click event is inferred from the purposes`() {
+        assertEquals(ActionType.ACCEPT_ALL, inferredChoiceAction(true, false, listOf(true, true)))
+        assertEquals(ActionType.REJECT_ALL, inferredChoiceAction(true, false, listOf(false, false)))
+        assertEquals(ActionType.SAVE_AND_EXIT, inferredChoiceAction(true, false, listOf(true, false)))
+    }
+
+    @Test
+    fun `no action is inferred without a new choice, after an action or without purposes`() {
+        assertNull(inferredChoiceAction(false, false, listOf(true)))
+        assertNull(inferredChoiceAction(true, true, listOf(true)))
+        assertNull(inferredChoiceAction(true, false, emptyList()))
+    }
 }
