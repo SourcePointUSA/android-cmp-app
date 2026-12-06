@@ -15,11 +15,89 @@
                 "gvlSpecificationVersion": 3,
                 "enabled": true,
                 "requireUpdatedGVL": false
+            },
+            "custom": [
+                {
+                    "id": "didomi-vendor-1",
+                    "name": "didomi-vendor-1",
+                    "policyUrl": "https://vendor.example/privacy",
+                    "purposeIds": [
+                        "didomi-purpose-1"
+                    ],
+                    "legIntPurposeIds": [],
+                    "namespaces": {
+                        "sp": "sp-vendor-1"
+                    }
+                },
+                {
+                    "id": "didomi-vendor-2",
+                    "name": "didomi-vendor-2",
+                    "policyUrl": "https://vendor.example/privacy",
+                    "purposeIds": [
+                        "didomi-purpose-2"
+                    ],
+                    "legIntPurposeIds": [],
+                    "namespaces": {
+                        "sp": "sp-vendor-2"
+                    }
+                },
+                {
+                    "id": "sp-vendor-1",
+                    "name": "sp-vendor-1",
+                    "policyUrl": "https://vendor.example/privacy",
+                    "purposeIds": [
+                        "sp-purpose-1"
+                    ],
+                    "legIntPurposeIds": [],
+                    "namespaces": {
+                        "sp": "sp-vendor-3"
+                    }
+                }
+            ]
+        },
+        "customPurposes": [
+            {
+                "id": "didomi-purpose-1",
+                "name": {
+                    "en": "didomi-purpose-1"
+                },
+                "description": {
+                    "en": "didomi-purpose-1 description"
+                },
+                "namespaces": {
+                    "sp": "sp-purpose-1"
+                }
+            },
+            {
+                "id": "didomi-purpose-2",
+                "name": {
+                    "en": "didomi-purpose-2"
+                },
+                "description": {
+                    "en": "didomi-purpose-2 description"
+                },
+                "namespaces": {
+                    "sp": "sp-purpose-2"
+                }
+            },
+            {
+                "id": "sp-purpose-1",
+                "name": {
+                    "en": "sp-purpose-1"
+                },
+                "description": {
+                    "en": "sp-purpose-1 description"
+                },
+                "namespaces": {
+                    "sp": "sp-purpose-3"
+                }
             }
-        }
+        ]
     },
     "languages": {
-        "enabled": ["en"]
+        "enabled": [
+            "en"
+        ]
     },
     "notice": {
         "daysBeforeShowingAgain": 3,
@@ -30,10 +108,12 @@
     "preferences": {
         "showWhenConsentIsMissing": false,
         "canCloseWhenConsentIsMissing": true,
-        "categories": [{
-            "type": "purpose",
-            "purposeId": "cookies",
-            "icon": "ic_purpose"
-        }]
+        "categories": [
+            {
+                "type": "purpose",
+                "purposeId": "cookies",
+                "icon": "ic_purpose"
+            }
+        ]
     }
 }
