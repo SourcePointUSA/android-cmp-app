@@ -115,6 +115,7 @@ class DidomiIntegration(
             languageCode = languageCode,
             localConfigurationPath = config.localConfigurationPath,
             remoteConfigurationUrl = config.remoteConfigurationUrl,
+            disableDidomiRemoteConfig = config.disableDidomiRemoteConfig,
             handleConsentUIAutomatically = false // Manual UI mode
         )
 

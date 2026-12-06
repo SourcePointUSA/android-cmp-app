@@ -82,7 +82,7 @@ val consentLib by spConsentLibLazy {
 ```
 
 - `accountId`, `propertyId`, `propertyName` and `campaigns` are gone. The Didomi notice decides which regulation applies.
-- `DidomiConfig` takes `apiKey` (required), `noticeId`, `languageCode`, `localConfigurationPath` and `remoteConfigurationUrl` (all optional). Use no local configuration in production: a local config is for development and testing only.
+- `DidomiConfig` takes `apiKey` (required), `noticeId`, `languageCode`, `localConfigurationPath`, `remoteConfigurationUrl` and `disableDidomiRemoteConfig` (all optional). `disableDidomiRemoteConfig = true` stops Didomi from fetching its remote configuration so that only the local file is used. Use no local configuration and keep the remote one enabled in production: those options are for development and testing only.
 - Validation fails fast with an `IllegalArgumentException` whose message names the field: a blank `apiKey`, or a blank (not `null`) optional value, fails when the `DidomiConfig` is created; a missing `didomiConfig` fails when `config { }` / `SpConfigDataBuilder().build()` runs (and `SpConfig.didomiConfig` is no longer nullable). Errors in `spConsentLibLazy` are thrown on first access of the lazy value.
 - Didomi's other initialization parameters (provider id, country/region override, underage, `sdkPath`/`apiPath`, TV options) are not exposed.
 
