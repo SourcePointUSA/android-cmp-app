@@ -104,7 +104,7 @@ Refer to the table below regarding the different campaigns that can be implement
 | `CCPA`   | Used if your property runs a U.S. Privacy (Legacy) campaign                                                                                                                                                                                                                                                                                                                                                                                     |
 | `USNAT`  | Used if your property runs a U.S. Multi-State Privacy campaign. Please do not attempt to utilize both `CCPA` and `USNAT` simultaneously as this poses a compliance risk for your organization. <br><br>This campaign type should only be implemented via the config object on mobile devices. [Click here](#global-privacy-platform-multi-state-privacy-msps-support-for-ott) to learn more about implementing U.S. Multi-State Privacy on OTT. |
 
-**Didomi-backed SDK:** the `CCPA` campaign (legacy U.S. Privacy) is not usable: Didomi shows no notice for its legacy `ccpa` regulation. Configure a US state law such as `cpra` in the Didomi configuration instead; its consent is reported in `SPConsents.usNat`. See [MIGRATION.md](MIGRATION.md).
+**Didomi-backed SDK:** the `CCPA` campaign (legacy U.S. Privacy) is not usable: Didomi's WebView UI has no module for its legacy `ccpa` regulation, so no notice is shown. Configure a US state law such as `cpra` in the Didomi configuration instead; its consent is reported in `SPConsents.usNat`. See [MIGRATION.md](MIGRATION.md).
 
 ## Create an instance of the CMP library
 
