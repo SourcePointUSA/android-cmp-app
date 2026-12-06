@@ -209,8 +209,9 @@ class DidomiIntegration(
     /**
      * Grants consent to Sourcepoint vendor and purpose ids on top of the current consent. [success] is called once, on the
      * main thread, with the resulting consent: after Didomi saved it, or right away when nothing changed. That change is
-     * reported only through [success], [SpClient.onConsentReady] is not called for it. Unknown ids or a Didomi that is
-     * not ready are reported with [SpClient.onError], nothing is changed and [success] is not called.
+     * reported only through [success], [SpClient.onConsentReady] is not called for it. Unknown ids are skipped and
+     * reported in one [SpClient.onError] while the known ones are applied and [success] is called; when none is known,
+     * or when Didomi is not ready, [SpClient.onError] is called, nothing is changed and [success] is not called.
      */
     fun customConsentGDPR(
         vendors: List<String>,

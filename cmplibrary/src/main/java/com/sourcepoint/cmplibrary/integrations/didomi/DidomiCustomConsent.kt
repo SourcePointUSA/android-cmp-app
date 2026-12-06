@@ -3,16 +3,19 @@ package com.sourcepoint.cmplibrary.integrations.didomi
 /** A required vendor or purpose of Didomi: its id for Didomi calls and its Sourcepoint id, if it has one. */
 internal data class DidomiEntityIds(val didomiId: String, val spId: String?)
 
-internal class SpIdResolution(val didomiIds: Set<String>, val unknown: List<String>)
+internal class IdResolution(val didomiIds: Set<String>, val unknown: List<String>)
 
 /**
- * Translates Sourcepoint ids to Didomi ids, only through the Sourcepoint id of the entities. An entity without one can't
- * be reached and a Didomi id is never taken for a Sourcepoint id, so ids that don't match are returned as [SpIdResolution.unknown].
+ * Translates the ids given to a custom consent call to Didomi ids. The Sourcepoint id of an entity is tried first and
+ * the Didomi id second, so clients that already use Didomi ids keep working and a Sourcepoint id wins when both match
+ * different entities. Ids that match neither are returned as [IdResolution.unknown].
  */
-internal fun resolveSpIds(spIds: Collection<String>, candidates: List<DidomiEntityIds>): SpIdResolution {
+internal fun resolveCustomConsentIds(ids: Collection<String>, candidates: List<DidomiEntityIds>): IdResolution {
     val bySpId = candidates.mapNotNull { c -> c.spId?.let { it to c.didomiId } }.toMap()
-    val unknown = spIds.filter { it !in bySpId }.distinct()
-    return SpIdResolution(spIds.mapNotNull { bySpId[it] }.toSet(), unknown)
+    val didomiIds = candidates.map { it.didomiId }.toSet()
+    fun resolve(id: String): String? = bySpId[id] ?: id.takeIf { it in didomiIds }
+    val unknown = ids.filter { resolve(it) == null }.distinct()
+    return IdResolution(ids.mapNotNull { resolve(it) }.toSet(), unknown)
 }
 
 internal class CustomConsentChanges(

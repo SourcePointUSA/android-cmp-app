@@ -73,11 +73,12 @@ internal class DidomiConsentActions(
     }
 
     /**
-     * Grants or revokes consent to Sourcepoint vendors and purposes (legitimate interest ones included) on top of the
-     * current consent. Didomi decides the legal basis, so a purpose given as either is changed on all the bases it has.
-     * Nothing is changed when any id is unknown to Didomi, that is reported as an error.
-     * @return null when it failed (reported as an error), true when Didomi changed the consent (its consent changed
-     * event follows), false when nothing changed (no event follows).
+     * Grants or revokes consent to vendors and purposes (legitimate interest ones included) on top of the
+     * current consent, given by Sourcepoint id or Didomi id. Didomi decides the legal basis, so a purpose given as either is changed on all the bases it has.
+     * Ids unknown to Didomi are skipped and reported together in one error, the known ones are still applied. When
+     * none of the given ids is known, nothing is applied and that is a failure.
+     * @return null when nothing was applied (reported as an error), true when Didomi changed the consent (its consent
+     * changed event follows), false when nothing changed (no event follows). Unknown ids alone don't make it null.
      */
     fun updateCustomConsent(
         grant: Boolean,
@@ -88,11 +89,13 @@ internal class DidomiConsentActions(
         val action = if (grant) "customConsentGDPR" else "deleteCustomConsentTo"
         if (!didomi.isReady) return onErrorNull("Didomi SDK is not ready: $action was ignored")
         return try {
-            val vendorIds = resolveSpIds(vendors, didomi.requiredVendors())
-            val purposeIds = resolveSpIds(categories + legIntCategories, didomi.requiredPurposes())
+            val vendorIds = resolveCustomConsentIds(vendors, didomi.requiredVendors())
+            val purposeIds = resolveCustomConsentIds(categories + legIntCategories, didomi.requiredPurposes())
             val unknown = vendorIds.unknown.map { "vendor $it" } + purposeIds.unknown.map { "purpose $it" }
             if (unknown.isNotEmpty()) {
-                return onErrorNull("$action: unknown to Didomi, nothing was changed: ${unknown.joinToString()}")
+                val known = vendorIds.didomiIds.size + purposeIds.didomiIds.size
+                if (known == 0) return onErrorNull("$action: unknown to Didomi, nothing was changed: ${unknown.joinToString()}")
+                onError("$action: unknown to Didomi and skipped, the other ids were applied: ${unknown.joinToString()}")
             }
             didomi.commit(
                 if (grant) {

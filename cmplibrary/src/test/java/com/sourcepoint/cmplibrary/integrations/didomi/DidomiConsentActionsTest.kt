@@ -123,25 +123,65 @@ class DidomiConsentActionsTest {
     }
 
     @Test
-    fun `unknown ids fail without changing anything, even when others are known`() {
+    fun `unknown ids are skipped and reported once while the known ones are applied`() {
         val gateway = customGateway()
         val result = actions(gateway).updateCustomConsent(true, listOf("sp-v1", "nope"), listOf("sp-p1", "other"), emptyList())
-        assertNull(result)
-        assertTrue(gateway.commits.isEmpty())
+        assertEquals(true, result)
+        val change = gateway.commits.single()
+        assertEquals(setOf("google"), change.enableVendors)
+        assertEquals(setOf("cookies"), change.enablePurposes)
         assertEquals(1, errors.size)
         assertTrue(errors[0].contains("vendor nope") && errors[0].contains("purpose other"))
+        assertFalse(errors[0].contains("sp-v1"))
     }
 
     @Test
-    fun `a Didomi id is never taken for a Sourcepoint id`() {
+    fun `unknown ids are skipped when revoking too`() {
         val gateway = customGateway()
-        // "google" and "cookies" are Didomi ids, "no-sp-vendor" has no Sourcepoint id at all
-        assertNull(actions(gateway).updateCustomConsent(true, listOf("google"), emptyList(), emptyList()))
-        assertNull(actions(gateway).updateCustomConsent(true, listOf("no-sp-vendor"), emptyList(), emptyList()))
-        assertNull(actions(gateway).updateCustomConsent(true, emptyList(), listOf("cookies"), emptyList()))
-        assertNull(actions(gateway).updateCustomConsent(true, emptyList(), listOf("no-sp-purpose"), emptyList()))
+        assertEquals(true, actions(gateway).updateCustomConsent(false, listOf("sp-v2", "nope"), emptyList(), emptyList()))
+        assertEquals(setOf("c:custom"), gateway.commits.single().disableVendors)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `known ids are still reported as unchanged when Didomi changed nothing`() {
+        val gateway = customGateway().apply { commitResult = false }
+        assertEquals(false, actions(gateway).updateCustomConsent(true, listOf("sp-v1", "nope"), emptyList(), emptyList()))
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `when no id is known nothing is applied and it fails`() {
+        val gateway = customGateway()
+        assertNull(actions(gateway).updateCustomConsent(true, listOf("nope"), listOf("other"), emptyList()))
         assertTrue(gateway.commits.isEmpty())
-        assertEquals(4, errors.size)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `Didomi ids are accepted too, also for entities without a Sourcepoint id`() {
+        val gateway = customGateway()
+        val result = actions(gateway).updateCustomConsent(true, listOf("google", "no-sp-vendor"), listOf("cookies"), listOf("no-sp-purpose"))
+        assertEquals(true, result)
+        val change = gateway.commits.single()
+        assertEquals(setOf("google", "no-sp-vendor"), change.enableVendors)
+        assertEquals(setOf("cookies", "no-sp-purpose"), change.enablePurposes)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `Sourcepoint ids and Didomi ids can be mixed`() {
+        val gateway = customGateway()
+        actions(gateway).updateCustomConsent(false, listOf("sp-v1", "c:custom"), emptyList(), emptyList())
+        assertEquals(setOf("google", "c:custom"), gateway.commits.single().disableVendors)
+    }
+
+    @Test
+    fun `a Sourcepoint id wins over a Didomi id of another entity`() {
+        // "google" is the Didomi id of the first vendor but the Sourcepoint id of the second
+        val gateway = FakeGateway(vendors = listOf(DidomiEntityIds("google", "sp-v1"), DidomiEntityIds("other", "google")))
+        actions(gateway).updateCustomConsent(true, listOf("google"), emptyList(), emptyList())
+        assertEquals(setOf("other"), gateway.commits.single().enableVendors)
     }
 
     @Test
