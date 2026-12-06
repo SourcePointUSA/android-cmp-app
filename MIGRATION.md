@@ -219,14 +219,23 @@ All `SpClient` callbacks now run on the **main thread**. Before, `onSpFinished` 
 | Didomi regulation | Filled in `SPConsents` |
 |---|---|
 | GDPR | `gdpr`. Also `globalcmp` when the notice has no TCF and no GPP string. |
-| CCPA (legacy `ccpa`, deprecated in Didomi) | `ccpa` (see below, not supported) |
+| CCPA (legacy `ccpa`, deprecated in Didomi) | `ccpa`, empty consent only (no notice can be shown, see below) |
 | CPRA and the other US state laws | `usNat` (never `ccpa`). Also `globalcmp` when the notice is mixed and there is no USNat GPP section. |
 | Custom | `globalcmp` only |
 | None | nothing |
 
 `preferences` is always `null`.
 
-The legacy `ccpa` regulation is **not supported**. Didomi deprecated it ("The CCPA regulation is no longer valid. CPRA should be used instead.") and logs that warning. On an emulator, with the sample's former `ccpa` local configuration, no notice was shown (no `onUIReady`, no `onError`); the exact cause was not identified in the Didomi sources. Use the `cpra` regulation (or another US state law) in the Didomi configuration instead: it is reported in `SPConsents.usNat`, never in `SPConsents.ccpa`, and there is no equivalent of `ccpa.uspstring` as a stand-alone campaign (the CCPA section is available in `usNat.consentStrings` and `usNat.gppData` when Didomi stores GPP).
+**Legacy CCPA (`ccpa` regulation).** The legacy `ccpa` regulation is **not usable**: no consent notice can be shown for it, and no consent can be collected. Didomi deprecated it (`The CCPA regulation is no longer valid. CPRA should be used instead.`, logged on initialization). `SPConsents.ccpa` is only filled with an empty consent. Use the `cpra` regulation (or another US state law) in the Didomi configuration: it is reported in `SPConsents.usNat`, never in `SPConsents.ccpa`.
+
+Verified on an emulator (sample app with a `ccpa` local configuration that has `"ccpa": {"lspa": true}`, Didomi manual UI mode, 6 launches), unless marked otherwise:
+
+- **No notice (verified).** `loadMessage` reports `onUIReady` with the `DidomiConsentWebView` (5 of 6 launches; the 6th reported `onError` with `RenderingAppException: Didomi consent UI was not ready within 5000 ms`, cause not investigated). The WebView stays blank because the Didomi Web SDK it hosts logs `Didomi - No UI module is available for the current configuration. The notice will not be displayed.` That message does not appear with a GDPR configuration. No `onConsentReady` or `onSpFinished` follows since the user cannot choose anything. An app that adds the view in `onUIReady` shows a blank full-screen view.
+- **Consent already in `IABUSPrivacy_String` is not picked up (verified).** With `IABUSPrivacy_String = 1YNN` in the default `SharedPreferences` before launch, Didomi overwrote it with `1NNY` during initialization (its CCPA storage writes `1`, opportunity to opt out, user opted out, LSPA from the configuration; here no choice was made and the value was still written). `SpUtils.userConsents().ccpa` was `uspstring = 1---`, `status = null`, `uuid = null`, `applies = true`. The SDK only reads the key for an existing choice (source reading: `DidomiConsentMapper.mapCcpa`, used when Didomi holds a choice), it never imports it.
+- **Migration of Sourcepoint's stored CCPA consent (partially verified).** Didomi's source has a CCPA migrator (`SPCCPAMigrator`, `rejectedAll`, `consentedAll`, or the rejected vendors and categories) that reads the `sp.state` JSON of the old Sourcepoint SDK, key `ccpa.consents`. With a seeded `sp.state` (CCPA `rejectedAll = true`) it was found and, with a 2024 `dateCreated`, rejected as invalid (the Didomi source says expired or invalid): `Migrated Sourcepoint consent for regulation CCPA is not valid, ignoring it`. With a recent `dateCreated` no such warning was logged, but `SpUtils.userConsents().ccpa` was still the empty consent (`1---`, `status = null`, `uuid = null`) and `onUIReady` was still reported. Whether the migrated token is kept and exposed in `SPConsents.ccpa` is **not established**. A client must not rely on the migration of CCPA consent.
+- **Answer to "can CCPA consent be migrated without showing a Didomi CCPA notice?"** Not in a way that is verified to work: no mode that migrates and stays silent for `ccpa` exists in the sources, the migration result did not reach `SPConsents.ccpa` in the experiment, and `loadMessage` still reports `onUIReady` with a blank WebView (and no error) for this regulation. Clients that have CCPA consent from the old SDK should move to `cpra` / a US state law (migration of `usNat` consent follows the same Didomi mechanism, not tested in this experiment).
+
+`SPConsents` for other US laws (source reading only): `DidomiConsentMapper` reports `cpra` and every other US state law in the mapper's list (`vcdpa`, `cpra`, `cpa`, `ctdpa`, `ucpa`, `dpdpa`, `fdbr`, `icdpa`, `incdpa`, `kcdpa`, `mcdpa`, `mncdpa`, ...) in `usNat` only. There is no stand-alone replacement for `ccpa.uspstring`; the CCPA section (GPP section 6) is available in `usNat.consentStrings` and `usNat.gppData` when Didomi stores GPP.
 
 GDPR:
 
