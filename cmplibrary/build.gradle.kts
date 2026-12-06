@@ -46,6 +46,11 @@ android {
     lint {
         abortOnError = false
     }
+    kotlinOptions {
+        // Interface members with a body (e.g. the consent fields added after the first release) become real JVM default
+        // methods, so Java implementors and already compiled Kotlin implementors keep working. DefaultImpls are kept.
+        freeCompilerArgs += "-Xjvm-default=all-compatibility"
+    }
     tasks {
         compileOptions {
             kotlinOptions.jvmTarget = "11"

@@ -1,150 +1,137 @@
-@file:Suppress("DEPRECATION")
 package com.sourcepoint.cmplibrary
 
-import android.content.Context
-import android.preference.PreferenceManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.uitestutil.assertEquals
+import com.example.uitestutil.assertNull
+import com.example.uitestutil.assertTrue
 import com.example.uitestutil.wr
-import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
-import com.sourcepoint.cmplibrary.exception.FailedToLoadMessages
-import com.sourcepoint.cmplibrary.exception.NoInternetConnectionException
-import com.sourcepoint.cmplibrary.legacy.loadLegacySharedPrefs
-import com.sourcepoint.cmplibrary.legacy.migrateLegacyToNewState
-import com.sourcepoint.cmplibrary.model.MessageLanguage
-import com.sourcepoint.mobile_core.Coordinator
-import com.sourcepoint.mobile_core.ICoordinator
-import com.sourcepoint.mobile_core.models.LoadMessagesException
-import com.sourcepoint.mobile_core.models.SPCampaign
-import com.sourcepoint.mobile_core.models.SPCampaigns
-import com.sourcepoint.mobile_core.models.SPError
-import com.sourcepoint.mobile_core.models.SPPropertyName
-import com.sourcepoint.mobile_core.models.consents.GDPRConsent
-import com.sourcepoint.mobile_core.models.consents.SPUserData
-import io.mockk.coEvery
-import io.mockk.every
+import com.sourcepoint.cmplibrary.exception.RenderingAppException
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
+import com.sourcepoint.cmplibrary.model.exposed.SPConsents
+import com.sourcepoint.cmplibrary.util.clearAllData
+import com.sourcepoint.cmplibrary.util.userConsents
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.junit.Before
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.concurrent.thread
 
+// Consent collection and UI are handled by Didomi, so what's covered here is what SpConsentLibMobileCore does on its own.
+// The integration is never initialized, so Didomi is not ready and nothing here depends on the network.
+// Flows that need Didomi's UI belong in the sample app's UI tests.
 @RunWith(AndroidJUnit4::class)
 class SPConsentLibCoreTest {
-    private val accountId = 22
-    private val propertyId = 16893
-    private val propertyName = SPPropertyName.create("mobile.multicampaign.demo")
-    private val campaigns = SPCampaigns(gdpr = SPCampaign(), ccpa = SPCampaign(), usnat = SPCampaign())
-    private val spClient: SpClient get() = mockk<SpClient>(relaxed = true)
-    private val context: Context = InstrumentationRegistry.getInstrumentation().context
-    private fun getConsentLib(
-        spClient: SpClient = this.spClient,
-        coordinator: ICoordinator = Coordinator(
-            accountId = accountId,
-            propertyId = propertyId,
-            propertyName = propertyName,
-            campaigns = campaigns
-        ),
-        connectionManager: ConnectionManager = object : ConnectionManager {
-            override val isConnected: Boolean = true
-        }
-    ): SpConsentLib = SpConsentLibMobileCore(
-        propertyId = propertyId,
-        language = MessageLanguage.ENGLISH,
+    private val recording = RecordingSpClient()
+    private val spClient = recording.client
+    private val context = InstrumentationRegistry.getInstrumentation().context
+    private var consentLib: SpConsentLib? = null
+
+    private fun getConsentLib(): SpConsentLib = SpConsentLibMobileCore(
         activity = null,
         context = context,
-        coordinator = coordinator,
-        connectionManager = connectionManager,
         spClient = spClient,
-    )
+        didomiIntegration = DidomiIntegration(DidomiConfig(apiKey = "test-api-key"), spClient),
+    ).also { consentLib = it }
 
-    private val preferences = PreferenceManager.getDefaultSharedPreferences(context)
-
-    @Before
-    fun cleanPreferences() {
-        preferences.edit().clear().commit()
+    @After
+    fun tearDown() {
+        consentLib?.dispose()
     }
 
     @Test
-    fun onUIReadyIsCalled() = runBlocking {
-        val client = spClient
-        getConsentLib(spClient = client).loadMessage()
+    fun loadMessageCallsOnErrorIfThereIsNoActivity() = runBlocking {
+        getConsentLib().loadMessage()
         wr {
-            verify(exactly = 1) { client.onUIReady(any()) }
-            verify(exactly = 0) { client.onError(any()) }
+            verify(exactly = 0) { spClient.onUIReady(any()) }
+            recording.errors.size.assertEquals(1)
+            (recording.errors.single() is RenderingAppException).assertTrue()
+            recording.errors.single().description.assertEquals("Activity not available for Didomi integration")
         }
     }
 
     @Test
-    fun whenTheresNoInternetCallsOnErrorWithNoInternetError() = runBlocking {
-        val client = spClient
-        getConsentLib(
-            spClient = client,
-            connectionManager = object : ConnectionManager { override val isConnected = false }
-        ).loadMessage()
+    fun loadPrivacyManagerCallsOnErrorIfThereIsNoActivity() = runBlocking {
+        getConsentLib().loadPrivacyManager(pmId = "123")
         wr {
-            verify(exactly = 0) { client.onUIReady(any()) }
-            verify(exactly = 1) { client.onError(ofType<NoInternetConnectionException>()) }
+            verify(exactly = 0) { spClient.onUIReady(any()) }
+            recording.errors.size.assertEquals(1)
+            (recording.errors.single() is RenderingAppException).assertTrue()
+            recording.errors.single().description.assertEquals("Activity not available for Didomi integration")
         }
     }
 
     @Test
-    fun callsOnErrorIfLoadMessagesThrowsAnExceptionAndTheresNoConsentStored() = runBlocking {
-        val client = spClient
-        val coordinatorMock = mockk<ICoordinator>(relaxed = true)
-        every { coordinatorMock.userData } returns SPUserData()
-        coEvery { coordinatorMock.loadMessages(any(), any(), any()) } throws LoadMessagesException(cause = SPError())
-        getConsentLib(spClient = client, coordinator = coordinatorMock).loadMessage()
+    fun rejectAllCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+        getConsentLib().rejectAll()
         wr {
-            verify(exactly = 0) { client.onUIReady(any()) }
-            verify(exactly = 1) { client.onError(ofType<FailedToLoadMessages>()) }
+            recording.errors.size.assertEquals(1)
+            (recording.errors.single() is RenderingAppException).assertTrue()
+            recording.errors.single().description.contains("not ready").assertTrue()
         }
+        verify(exactly = 0) { spClient.onConsentReady(any()) }
     }
 
     @Test
-    fun callsOnSPFinishedIfThereIsConsentStored() = runBlocking {
-        val client = spClient
-        val userData = SPUserData(gdpr = SPUserData.SPConsent(consents = GDPRConsent()))
-        val coordinatorMock = mockk<ICoordinator>(relaxed = true)
-        every { coordinatorMock.userData } returns userData
-        coEvery { coordinatorMock.loadMessages(any(), any(), any()) } throws LoadMessagesException(cause = SPError())
-        getConsentLib(spClient = client, coordinator = coordinatorMock).loadMessage()
+    fun customConsentGDPRCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+        var succeeded = false
+        getConsentLib().customConsentGDPR(listOf("vendor"), listOf("purpose"), emptyList()) { succeeded = true }
         wr {
-            verify(exactly = 0) { client.onUIReady(any()) }
-            verify(exactly = 0) { client.onError(any()) }
-            verify(exactly = 1) { client.onSpFinished(any()) }
+            recording.errors.size.assertEquals(1)
+            recording.errors.single().description.contains("customConsentGDPR").assertTrue()
+            recording.errors.single().description.contains("not ready").assertTrue()
         }
+        succeeded.assertEquals(false)
     }
 
     @Test
-    fun noMessageIsShownIfTheresDataFromSDKWithoutMobileCore() = runBlocking {
-        // NOTE: If this test fails, chances are the SDK (more specifically the mobile-core's Coordinator)
-        // is resetting its state because some meta-data changed, like `usnat.applicableSections` or `legislation.vendorListId`
-        // OR the consent expired in the server (i.e. longer than 1 year) and a new uuid needs to be saved (by accepting all with
-        // that auth id).
-        val client = spClient
-        loadLegacySharedPrefs(preferences)
-        getConsentLib(
-            spClient = client,
-            coordinator = Coordinator(
-                accountId = accountId,
-                propertyId = propertyId,
-                propertyName = propertyName,
-                // we leave usnat off, because its applicableSections might change depending on the physical location
-                // of the CI servers running the tests, causing State to reset and the test to fail
-                campaigns = SPCampaigns(gdpr = SPCampaign(), ccpa = SPCampaign()),
-                state = migrateLegacyToNewState(
-                    preferences = preferences,
-                    accountId = accountId,
-                    propertyId = propertyId
-                )
-            )
-        ).loadMessage()
+    fun deleteCustomConsentToCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+        var succeeded = false
+        getConsentLib().deleteCustomConsentTo(listOf("vendor"), emptyList(), emptyList()) { succeeded = true }
         wr {
-            verify(exactly = 0) { client.onUIReady(any()) }
-            verify(exactly = 0) { client.onError(any()) }
-            verify(exactly = 1) { client.onSpFinished(any()) }
+            recording.errors.size.assertEquals(1)
+            recording.errors.single().description.contains("deleteCustomConsentTo").assertTrue()
         }
+        succeeded.assertEquals(false)
+    }
+
+    @Test
+    fun clearLocalDataBeforeDidomiIsReadyReportsNothing() = runBlocking {
+        getConsentLib().clearLocalData()
+        // Nothing is reported for it, give an error that would come late a chance to show up
+        delay(1000)
+        recording.errors.isEmpty().assertTrue()
+    }
+
+    @Test
+    fun userConsentsHasNoCampaignsBeforeDidomiIsReady() {
+        userConsents().assertEquals(SPConsents())
+        userConsents().gdpr.assertNull()
+    }
+
+    @Test
+    fun clearAllDataRemovesIabKeysFromAnyThread() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val prefs = application.getSharedPreferences("${application.packageName}_preferences", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("IABTCF_TCString", "tc")
+            .putString("IABGPP_HDR_GppString", "gpp")
+            .putString("IABUSPrivacy_String", "1---")
+            .putString("unrelated", "kept")
+            .commit()
+
+        var failure: Throwable? = null
+        thread { runCatching { @Suppress("DEPRECATION") clearAllData(application) }.onFailure { failure = it } }.join()
+
+        failure.assertNull()
+        prefs.contains("IABTCF_TCString").assertEquals(false)
+        prefs.contains("IABGPP_HDR_GppString").assertEquals(false)
+        prefs.contains("IABUSPrivacy_String").assertEquals(false)
+        prefs.getString("unrelated", null).assertEquals("kept")
+        prefs.edit().remove("unrelated").commit()
     }
 }

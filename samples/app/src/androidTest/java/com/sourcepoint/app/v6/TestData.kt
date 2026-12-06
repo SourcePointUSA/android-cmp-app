@@ -22,6 +22,15 @@ object TestData {
         "Our Custom Purpose",
     )
 
+    // Didomi keeps Save disabled until every purpose of the preferences (the 9 in
+    // didomi_config_gdpr.json) has an answer, so the helpers answer all of them
+    val PM_ALL_PURPOSES = (PM_CONSENT_LIST + listOf(
+        "GCM Analytics Storage",
+        "GCM Ad Storage",
+        "GCM Ad User Data",
+        "GCM Ad Personalization",
+    )).distinct()
+
     val VENDORS_LIST = listOf(
         "Unruly Group LLC",
         "QuarticON",
@@ -61,13 +70,13 @@ object TestData {
     var ZUSTIMMEN = "Zustimmen"
     var REJECT = "Reject"
     var OPTIONS = "Options"
-    var CANCEL = "Cancel"
+    const val CLOSE_PREFERENCES_XPATH = "//a[contains(@class, 'didomi-popup-close')]"
     var TITLE_GDPR = "GDPR Message"
     var SETTINGS_OTT_EN = "Manage Preferences"
     var ACCEPT_ALL = "Accept"
     var NETWORK = "Network"
     var REJECT_ALL = "Reject All"
-    var SAVE_AND_EXIT = "Save & Exit"
+    var SAVE_AND_EXIT = "Save"
     var PRIVACY_MANAGER = "privacy-manager"
     var SITE_VENDORS = "Site Vendors"
     var FEATURES = "Features"

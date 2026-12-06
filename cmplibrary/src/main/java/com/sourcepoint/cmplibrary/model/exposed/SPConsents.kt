@@ -76,6 +76,23 @@ interface GDPRConsent {
     val webConsentPayload: JsonObject?
     val consentStatus: ConsentStatus?
     var googleConsentMode: GoogleConsentMode?
+
+    // Added after the first release of this interface. They have default getters so that existing implementors keep compiling.
+
+    /** When this consent profile expires (ISO-8601 instant), `null` when unknown. Core: `expirationDate`. */
+    val expirationDate: String? get() = null
+
+    /** Ids of the vendors that were accepted. Core: `vendors`. */
+    val acceptedVendors: List<String> get() = emptyList()
+
+    /** Ids of the vendors that were accepted by legitimate interest. Core: `legIntVendors`. */
+    val acceptedLegIntVendors: List<String> get() = emptyList()
+
+    /** Ids of the categories (purposes) that were accepted by legitimate interest. Core: `legIntCategories`. */
+    val acceptedLegIntCategories: List<String> get() = emptyList()
+
+    /** Ids of the special features that were accepted. Core: `specialFeatures`. */
+    val acceptedSpecialFeatures: List<String> get() = emptyList()
 }
 
 internal data class GDPRConsentInternal(
@@ -91,6 +108,11 @@ internal data class GDPRConsentInternal(
     val childPmId: String? = null,
     val thisContent: JSONObject = JSONObject(),
     override val webConsentPayload: JsonObject? = null,
+    override val expirationDate: String? = null,
+    override val acceptedVendors: List<String> = emptyList(),
+    override val acceptedLegIntVendors: List<String> = emptyList(),
+    override val acceptedLegIntCategories: List<String> = emptyList(),
+    override val acceptedSpecialFeatures: List<String> = emptyList(),
 ) : GDPRConsent {
     constructor(core: GDPRConsentCore, childPmId: String?) : this(
         euconsent = core.euconsent ?: "",
@@ -105,7 +127,12 @@ internal data class GDPRConsentInternal(
         consentStatus = ConsentStatus(core.consentStatus),
         googleConsentMode = core.gcmStatus?.let { GoogleConsentMode(it) },
         childPmId = childPmId,
-        webConsentPayload = core.webConsentPayload?.encodeToJsonObject()
+        webConsentPayload = core.webConsentPayload?.encodeToJsonObject(),
+        expirationDate = core.expirationDate.toString(),
+        acceptedVendors = core.vendors,
+        acceptedLegIntVendors = core.legIntVendors,
+        acceptedLegIntCategories = core.legIntCategories,
+        acceptedSpecialFeatures = core.specialFeatures
     )
 }
 
@@ -120,6 +147,14 @@ interface CCPAConsent {
     val applies: Boolean
     val signedLspa: Boolean?
     val webConsentPayload: JsonObject?
+
+    // Added after the first release of this interface. They have default getters so that existing implementors keep compiling.
+
+    /** When this consent profile was created or updated (ISO-8601 instant), `null` when unknown. Core: `dateCreated`. */
+    val dateCreated: String? get() = null
+
+    /** When this consent profile expires (ISO-8601 instant), `null` when unknown. Core: `expirationDate`. */
+    val expirationDate: String? get() = null
 }
 
 internal data class CCPAConsentInternal(
@@ -134,6 +169,8 @@ internal data class CCPAConsentInternal(
     val thisContent: JSONObject = JSONObject(),
     override val signedLspa: Boolean? = null,
     override val webConsentPayload: JsonObject? = null,
+    override val dateCreated: String? = null,
+    override val expirationDate: String? = null,
 ) : CCPAConsent {
     constructor(core: CCPAConsentCore, childPmId: String?) : this(
         uuid = core.uuid,
@@ -145,7 +182,9 @@ internal data class CCPAConsentInternal(
         childPmId = childPmId,
         applies = core.applies,
         signedLspa = core.signedLspa,
-        webConsentPayload = core.webConsentPayload?.encodeToJsonObject()
+        webConsentPayload = core.webConsentPayload?.encodeToJsonObject(),
+        dateCreated = core.dateCreated.toString(),
+        expirationDate = core.expirationDate.toString()
     )
 }
 
@@ -211,6 +250,9 @@ interface UsNatConsent {
     val categories: List<Consentable>?
     val uuid: String?
     val webConsentPayload: JsonObject?
+
+    /** When this consent profile expires (ISO-8601 instant), `null` when unknown. Core: `expirationDate`. Has a default getter so that existing implementors keep compiling. */
+    val expirationDate: String? get() = null
 }
 
 internal data class UsNatConsentInternal(
@@ -225,6 +267,7 @@ internal data class UsNatConsentInternal(
     @Deprecated("`consentStatus` is deprecated and will be renamed to `statuses` in the next release.", ReplaceWith("statuses"))
     override val consentStatus: USNatConsentStatus? = null,
     val url: String? = null,
+    override val expirationDate: String? = null,
 ) : UsNatConsent {
     override val statuses: UsNatStatuses
         get() = UsNatStatuses(
@@ -253,7 +296,8 @@ internal data class UsNatConsentInternal(
         categories = core.userConsents.categories.map { ConsentableImpl(id = it.id, consented = it.consented) },
         uuid = core.uuid,
         webConsentPayload = core.webConsentPayload?.encodeToJsonObject(),
-        consentStatus = USNatConsentStatus(core.consentStatus)
+        consentStatus = USNatConsentStatus(core.consentStatus),
+        expirationDate = core.expirationDate.toString()
     )
 }
 
@@ -265,6 +309,17 @@ interface GlobalCmpConsent {
     val categories: List<Consentable>?
     val uuid: String?
     val webConsentPayload: JsonObject?
+
+    // Added after the first release of this interface. They have default getters so that existing implementors keep compiling.
+
+    /** When this consent profile expires (ISO-8601 instant), `null` when unknown. Core: `expirationDate`. */
+    val expirationDate: String? get() = null
+
+    /** Ids of the categories (purposes) that were accepted. Core: `categories`. */
+    val acceptedCategories: List<String> get() = emptyList()
+
+    /** Whether Global Privacy Control was enabled, `null` when unknown. Core: `gpcEnabled`. */
+    val gpcEnabled: Boolean? get() = null
 }
 
 internal data class GlobalCmpConsentInternal(
@@ -276,7 +331,10 @@ internal data class GlobalCmpConsentInternal(
     override val statuses: UsNatStatuses,
     override val webConsentPayload: JsonObject? = null,
     val url: String? = null,
-    val childPmId: String?
+    val childPmId: String?,
+    override val expirationDate: String? = null,
+    override val acceptedCategories: List<String> = emptyList(),
+    override val gpcEnabled: Boolean? = null,
 ) : GlobalCmpConsent {
 
     constructor(core: GlobalCmpConsentCore, childPmId: String?) : this(
@@ -296,7 +354,10 @@ internal data class GlobalCmpConsentInternal(
             gpcStatus = core.consentStatus.granularStatus?.gpcStatus
         ),
         webConsentPayload = core.webConsentPayload?.encodeToJsonObject(),
-        childPmId = childPmId
+        childPmId = childPmId,
+        expirationDate = core.expirationDate.toString(),
+        acceptedCategories = core.categories,
+        gpcEnabled = core.gpcEnabled
     )
 }
 
