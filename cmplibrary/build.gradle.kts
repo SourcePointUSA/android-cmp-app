@@ -30,6 +30,11 @@ android {
         }
     }
 
+    testOptions {
+        // android.jar stubs (Handler, Looper, View, Log) return defaults instead of throwing in JVM tests
+        unitTests.isReturnDefaultValues = true
+    }
+
     sourceSets {
         val sharedRes = "${project.rootDir.path}/ui-test-util/jsonFiles"
         getByName("test").resources.srcDir(sharedRes)
@@ -67,6 +72,8 @@ dependencies {
 
     testImplementation("org.json:json:20250107")
     testImplementation("junit:junit:4.13.2")
+    // Mocks the final Didomi class and singleton, no Robolectric needed (see docs/didomi-integration-internals.md)
+    testImplementation("org.mockito:mockito-core:5.23.0")
 }
 
 tasks.register("versionTxt") {

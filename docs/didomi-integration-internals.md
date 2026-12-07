@@ -104,6 +104,25 @@ Didomi enables the TCF (`app.vendors.iab`) only when the Didomi SDK is a debug b
 - `ui-test-util` has helpers for Didomi's WebView notice and preferences, and asserts the disagree choice when a purpose is expected off.
 - A real-Didomi custom consent test covers the id resolution against real Didomi vendors and purposes.
 
+### JVM unit tests of `DidomiIntegration` (no Robolectric)
+
+`DidomiIntegrationTest` drives the real `DidomiIntegration` (initialization, loads, UI and click events, errors, reject all, custom consent, reset, dispose) on the plain JVM. The project does not use Robolectric and it was not added, because the obstacles that keep the class from running on the JVM have lighter answers:
+
+| Obstacle | Answer |
+|---|---|
+| `Didomi` is a final class and a process-wide singleton (`Didomi.getInstance()` is a non-static companion method, so no static mocking). It has no interface to fake and about 60 members. | `mockito-core` 5 (its inline mock maker is the default, no `mockito-inline` artifact) mocks the final class. The test installs the mock in the private static `Didomi.currentInstance` by reflection and `Didomi.clearInstance()` resets it. The final `CurrentUserStatusTransaction` and `Vendor` are mocked the same way; `CurrentUserStatus`, `Purpose`, `DidomiUIEvent` and the events are real objects. |
+| `Handler`, `Looper`, `View`, `Log` are android.jar stubs that throw. | `testOptions.unitTests.isReturnDefaultValues = true`. `Looper.myLooper()` and `Looper.getMainLooper()` both return null, so `onMain` runs inline and the tests are synchronous. `View` and `Activity` are Mockito mocks. |
+| `CurrentUserStatus` has an internal main constructor. | The deprecated public constructor (the one that takes a regulation) is enough. |
+
+Everything else was already a seam: the consent mapping goes through `DidomiConsentSnapshot`, the programmatic changes through `DidomiGateway`, the user sync through `DidomiUserSync.Gateway`, and the pure decisions (`toActionType`, `inferredChoiceAction`, `errorFor`, `resolveCustomConsentIds`, `LanguageUpdateGate`) are plain functions with their own tests. `DidomiIntegration` itself was not changed.
+
+Known limits of this setup:
+
+- `Handler.postDelayed` does nothing, so the load timeout, the language update timeout and the custom consent timeout cannot fire. They need a seam (an injectable scheduler) and are untested.
+- A mocked `Didomi` returns defaults for what is not stubbed, so these tests check the integration's logic against the contract it assumes, not Didomi's real behavior (that stays with the instrumented tests).
+- The Back key handling (`View.setOnKeyListener` is a no-op stub), `disposeWith` (needs a real `LifecycleOwner`), the singleton takeover, rotation, `pendingLoad` and the initialization error retry are not covered: they are being changed and belong to a follow-up.
+- The Didomi dependency is not published yet, so CI cannot compile these tests until it is.
+
 ### Removed rather than ignored
 
 These end-to-end tests cannot run against Didomi and were removed:
