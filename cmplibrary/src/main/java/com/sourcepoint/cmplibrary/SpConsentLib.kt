@@ -96,7 +96,11 @@ interface SpConsentLib {
 
     fun dismissMessage()
 
-    @Deprecated(message = "This method is deprecated and has no effect.")
+    /**
+     * Releases this library: its callbacks stop and the consent UI it displays is dismissed. Optional, the SDK does it
+     * by itself when the Activity is destroyed. Every call on a disposed library reports `SpClient.onError`. Other
+     * libraries, and Didomi itself, are not affected.
+     */
     fun dispose()
 
     @Deprecated(

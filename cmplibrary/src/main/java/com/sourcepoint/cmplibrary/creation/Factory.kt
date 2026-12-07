@@ -6,6 +6,7 @@ import com.sourcepoint.cmplibrary.SpConsentLib
 import com.sourcepoint.cmplibrary.SpConsentLibMobileCore
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManagerImpl
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiClientBinding
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
 import com.sourcepoint.cmplibrary.model.exposed.SpConfig
 import java.lang.ref.WeakReference
@@ -26,16 +27,18 @@ fun makeConsentLib(
     hideAppsViewsFromAccessibilityWhileMessageIsDisplayed: Boolean = false,
     connectionManager: ConnectionManager = ConnectionManagerImpl(activity.applicationContext),
 ): SpConsentLib {
-    val didomiIntegration = DidomiIntegration(
+    val binding = DidomiClientBinding(
         config = spConfig.didomiConfig,
         spClient = spClient,
         messageTimeoutMillis = spConfig.messageTimeout,
         messageLanguage = spConfig.messageLanguage,
         isOffline = { !connectionManager.isConnected },
         dismissMessageOnBackPress = dismissMessageOnBackPress,
-    ).also { integration ->
-        integration.initialize(activity.application)
-        integration.disposeWith(activity)
+    )
+    // Didomi is a process-wide singleton: so is the integration, which reports to the library that acted last
+    val didomiIntegration = DidomiIntegration.obtain().also { integration ->
+        integration.attach(binding, activity.application)
+        integration.disposeWith(binding, activity)
     }
 
     return SpConsentLibMobileCore(
@@ -44,6 +47,7 @@ fun makeConsentLib(
         activity = WeakReference(activity),
         dismissMessageOnBackPress = dismissMessageOnBackPress,
         hideAppsViewsFromAccessibilityWhileMessageIsDisplayed = hideAppsViewsFromAccessibilityWhileMessageIsDisplayed,
-        didomiIntegration = didomiIntegration
+        didomiIntegration = didomiIntegration,
+        binding = binding
     )
 }

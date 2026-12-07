@@ -10,7 +10,9 @@ The SDK is an adapter: Sourcepoint's public API (`SpConsentLib`, `SpClient`, `SP
 
 | Part | Class | Role |
 |---|---|---|
-| Orchestrator | `DidomiIntegration` | Owns the Didomi lifecycle: initialization with `handleConsentUIAutomatically = false`, `loadMessage`, `loadPrivacyManager`, `rejectAll`, custom consent, `clearLocalData`, language, timeouts, error reporting. Created by `makeConsentLib` / `spConsentLibLazy`. |
+| Orchestrator | `DidomiIntegration` | Owns the Didomi lifecycle: initialization with `handleConsentUIAutomatically = false`, `loadMessage`, `loadPrivacyManager`, `rejectAll`, custom consent, `clearLocalData`, language, timeouts, error reporting. One per process (`DidomiIntegration.obtain()`), shared by every `SpConsentLib`; see [Lifecycle](#lifecycle). |
+| Client binding | `DidomiClientBinding` | What one `SpConsentLib` brings to the integration: its `SpClient`, config, language, timeout, back press flag, `cleanUserDataOnError` and a `DisposeGuard`. Created by `makeConsentLib` / `spConsentLibLazy`. |
+| Lifecycle helpers | `DidomiLifecycle.kt` (`ActiveClient`, `ConsentUiSession`, `RequestArbiter`, `SavedConsentGate`, `DisposeGuard`, `cleansUserDataOnError`) | Pure bookkeeping behind the lifecycle rules below, so they are tested on the JVM without Didomi. |
 | Config | `DidomiConfig` | Validated client configuration (`apiKey`, `noticeId`, `languageCode`, `localConfigurationPath`, `remoteConfigurationUrl`, `disableDidomiRemoteConfig`). |
 | Source | `DidomiConsentSource` | The only class of the mapping that touches Didomi. Reads Didomi's state into a snapshot. Implements `DidomiSnapshotProvider`. |
 | Snapshot | `DidomiConsentSnapshot` (`DidomiVendor`, `DidomiPurpose`, `DidomiNamespaces`) | Plain data copy of Didomi's state, so the mapper is testable on the JVM. |
@@ -25,19 +27,34 @@ The SDK is an adapter: Sourcepoint's public API (`SpConsentLib`, `SpClient`, `SP
 
 ### Flow
 
-1. `makeConsentLib` builds `DidomiIntegration` and registers `DidomiEventAdapter` on Didomi.
+1. `makeConsentLib` creates a `DidomiClientBinding` and attaches it to the process-wide `DidomiIntegration`, which registers `DidomiEventAdapter` on Didomi the first time.
 2. `loadMessage` waits for Didomi to be ready (bounded by `messageTimeout`), syncs the `authId` user if any, then asks Didomi whether a notice is needed.
-3. Didomi creates its WebView and fires `ConsentUIReadyEvent`; the adapter calls `SpClient.onUIReady(view)`.
+3. Didomi creates its WebView and fires `ConsentUIReadyEvent`; the adapter calls `SpClient.onUIReady(view)`. `loadPrivacyManager` goes the same way: in manual UI mode Didomi creates the preferences in their own WebView and fires `ConsentUIReadyEvent` for it (`WebViewUIProvider.createPreferences`, Didomi source and the 2.99.1 sources jar), and `ConsentUIFinishedEvent` when it ends. With the notice displayed Didomi reuses its WebView and fires nothing new. An older comment here said preferences emit no ready event: it was wrong.
 4. User clicks are reported with `onAction`; consent changes with `onConsentReady`.
-5. `ConsentUIFinishedEvent` calls `onUIFinished(view)`, then `onSpFinished(consents)`. When no UI is needed, `onConsentReady` and `onSpFinished` are called right away.
+5. `ConsentUIFinishedEvent` calls `onUIFinished(view)`, then `onSpFinished(consents)` (see [Saved consent](#saved-consent)). When no UI is needed, `onConsentReady` and `onSpFinished` are called right away.
 
 `SPConsents` is built on every read from Didomi's current user status; nothing is cached by the SDK.
 
+### Lifecycle
+
+Didomi is a process-wide singleton, so `DidomiIntegration` is too. Rules:
+
+- **Clients.** The integration reports to the `DidomiClientBinding` that acted last (`ActiveClient`): every public entry point first activates the binding that calls it. An older library therefore does not go dead when a second one is created, it takes over again on its next call. `release(binding)` (library `dispose()`, or the Activity's destruction through `disposeWith`) deactivates it. Nothing holds a destroyed Activity: the active client, the pending load and the displayed view are dropped with their binding. The integration is never disposed, it only lives as long as the process; `isDisposed` is always `false`.
+- **After dispose.** A released binding's `DisposeGuard` makes every call report `SpClient.onError("SpConsentLib was disposed: ... was ignored")` to its own client instead of doing nothing.
+- **Displayed UI** (`ConsentUiSession`). A view is delivered when `onUIReady` is called with it. `onUIFinished` and `onSpFinished` are only called for a delivered view, to the binding it was delivered to; Didomi's finished event for any other view (never delivered, discarded, already finished) is only cleaned up. A view dismissed by `clearLocalData()` stays "ending": still reported when Didomi says so, but no longer counted as displayed, so a `loadMessage` right after it shows a new notice.
+- **Activity destroyed while the UI is displayed** (rotation without `configChanges`). The old view holds the old Activity, so it cannot be moved. The UI is dismissed (`hideNotice`/`hidePreferences`), its view is cleaned up (`DidomiConsentWebView.cleanup()`, called by name, as Didomi's contract hands the view to whoever owns it) and nothing is reported for it. The session remembers what was displayed (`interrupted`); the next `loadMessage` of the new library shows the notice again (consent still needed), or the preferences again when they were displayed and no notice is needed. A ready event with no client to hand the view to also dismisses it.
+- **Requests.** `RequestArbiter` tracks the load or privacy manager request in flight until its UI is ready, it fails or its owner is released. A request replaced by one of another kind, or by another client's, is reported with `onError` to its owner; a newer request of the same kind and owner simply replaces it. The privacy manager request keeps the load timeout until `ConsentUIReadyEvent` (a missing one is an error, no longer silently ignored). With a UI already displayed it only asks Didomi to show the preferences in it.
+- **Initialization errors.** `initError` is no longer permanent: the next `loadMessage` / `loadPrivacyManager` calls `didomi.initialize` again with the first parameters while Didomi is not ready (Didomi resets its in-progress flag when it fails). Errors that are network related (`networkRelated`: initialization, loading, timeout) never run `cleanUserDataOnError` (`cleansUserDataOnError`), so a transient failure cannot wipe a valid consent.
+
+### Saved consent
+
+Didomi sets the user status in memory and saves it asynchronously (`ConsentRepository.setUserConsentStatus` with `onSaved`); the IAB keys that `SPConsents.gdpr.tcData` and `usNat.gppData` are read from are written by that save, and the consent changed event is fired from `onSaved`. The UI finishes before that, so `onSpFinished` read at the finished event could carry the previous strings. `SavedConsentGate` holds `onSpFinished` back, when the user's choice changed while the UI was displayed, until the consent changed event comes (or 2 seconds pass). The consent is read when it is released. This follows from reading the Didomi source; it was not reproduced as a stale read on a device.
+
 ### Inferred actions
 
-- **US notices.** Didomi's US notices emit no click events. When the user's choice changes while a US (or mixed) regulation notice is displayed and no action was reported, `onAction` is called right before `onUIFinished` with `ACCEPT_ALL` (every purpose on), `REJECT_ALL` (none on) or `SAVE_AND_EXIT`. Not inferred for other regulations, for `rejectAll()`, when no UI view was delivered (preferences from `loadPrivacyManager`) or after `clearLocalData()`.
+- **US notices.** Didomi's US notices emit no click events. When the user's choice changes while a US (or mixed) regulation notice is displayed and no action was reported, `onAction` is called right before `onUIFinished` with `ACCEPT_ALL` (every purpose on), `REJECT_ALL` (none on) or `SAVE_AND_EXIT`. Not inferred for other regulations, for `rejectAll()` or after `clearLocalData()`.
 - **`SHOW_OPTIONS`.** Approximated by the notice's "learn more" and "view vendors" clicks.
-- **`MSG_CANCEL` / `PM_DISMISS`.** Produced by the Back key listener when `dismissMessageOnBackPress` is `true`. Didomi has no dismissal event. The listener sits on the view handed to `onUIReady`, which the SDK focuses after `onUIReady`.
+- **`MSG_CANCEL` / `PM_DISMISS`.** Produced by the Back key listener when `dismissMessageOnBackPress` is `true`. Didomi has no dismissal event. With a `ComponentActivity` the SDK registers an `OnBackPressedCallback` on its `OnBackPressedDispatcher` for as long as the UI is displayed (`registerBackHandler`), the path of predictive back; the key listener on the view handed to `onUIReady` (focused by the SDK after `onUIReady`) stays as the fallback. Both end in the same `onBackPressed`, which does nothing once the UI is no longer displayed.
 - **`CUSTOM`.** Never produced.
 
 ### US legitimate interest
