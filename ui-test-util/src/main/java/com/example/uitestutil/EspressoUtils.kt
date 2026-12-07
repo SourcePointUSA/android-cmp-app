@@ -193,3 +193,15 @@ fun childOfViewAtPositionWithMatcher(childId: Int, position: Int, childMatcher: 
 
     }
 }
+
+fun clickChildViewWithId(id: Int): ViewAction {
+    return object : ViewAction {
+        override fun getConstraints() = null
+
+        override fun getDescription() = "Click on a child view with specified id."
+
+        override fun perform(uiController: UiController, view: View) {
+            view.findViewById<View>(id).performClick()
+        }
+    }
+}
