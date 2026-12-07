@@ -4,7 +4,7 @@ Starting with this version, the Sourcepoint Android CMP SDK uses the [Didomi SDK
 
 This guide lists what you have to change in your code (**syntax**) and what behaves differently even if your code compiles (**semantics**).
 
-> This is not the version-to-version guide. For migrations between regular SDK versions see [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md).
+> The SDK usage guide is the [README](README.md).
 
 Status used in the tables below:
 

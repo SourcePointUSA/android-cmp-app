@@ -123,7 +123,7 @@ These end-to-end tests cannot run against Didomi and were removed:
 
 - [ ] Refactor the `loadPrivacyManager` signatures (the `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` arguments are ignored).
 - [ ] Android TV (OTT) support.
-- [ ] Rewrite the README for the Didomi-backed SDK: it still documents the Sourcepoint campaign configuration and message types.
+- [x] Rewrite the README for the Didomi-backed SDK (done; `NATIVEMESSAGE_GUIDE.md` and `MIGRATION_GUIDE.md`, which described removed APIs, were deleted).
 - [ ] Clean up dead code left from the Sourcepoint core flow.
 - [ ] Publish the Didomi Android artifact that contains `Purpose.namespaces` (and the manual UI mode), so purposes can be reported by Sourcepoint id.
 - [ ] Verify migration of Sourcepoint consent (`sp.state`) by Didomi from the Android SDK, including `usNat`.
