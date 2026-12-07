@@ -124,9 +124,9 @@ class MainActivityKotlin : AppCompatActivity() {
     }
 
     private fun setUpRegulationViews() {
-        // Only the review button of the active regulation is meaningful; globalcmp and preferences have no Didomi config
+        // Only the review button of the active regulation is meaningful; ccpa, globalcmp and preferences have no Didomi config
         binding.reviewConsentsGdpr.visibility = visibleWhen(regulation == Regulation.GDPR)
-        binding.reviewConsentsCcpa.visibility = visibleWhen(regulation == Regulation.CCPA)
+        binding.reviewConsentsCcpa.visibility = View.GONE
         binding.reviewConsentsUsnat.visibility = visibleWhen(regulation == Regulation.USNAT)
         binding.reviewConsentsGlobalcmp.visibility = View.GONE
         binding.reviewConsentsPreferences.visibility = View.GONE

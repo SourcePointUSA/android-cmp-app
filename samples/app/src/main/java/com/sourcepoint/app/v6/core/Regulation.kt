@@ -12,7 +12,6 @@ import com.sourcepoint.cmplibrary.model.exposed.SpConfig
  */
 enum class Regulation(val localConfigurationPath: String) {
     GDPR("didomi_config_gdpr.json"),
-    CCPA("didomi_config_ccpa.json"),
     USNAT("didomi_config_usnat.json");
 
     fun didomiConfig() = DidomiConfig(
