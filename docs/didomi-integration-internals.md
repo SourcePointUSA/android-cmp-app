@@ -84,7 +84,7 @@ Source: `DidomiTelevision.kt`, the TV event wiring in `DidomiIntegration` and `D
 |---|---|
 | `ShowNoticeEvent`, `ShowPreferencesEvent` | Marks a native screen as shown and cancels the message timeout (there is no `ConsentUIReadyEvent` to wait for). |
 | `HideNoticeEvent`, `HidePreferencesEvent` | After 500 ms (`TV_UI_SETTLE_MILLIS`, the notice hides before the preferences show when the user opens them), if a screen was shown and neither the notice nor the preferences are visible, `onSpFinished(consents)` (`tvConsentUiFinished`). Not called after `clearLocalData()`. |
-| `ConsentChangedEvent` | `onConsentReady`, as on a phone. Observed twice for one choice on the emulator, like Didomi emits it. |
+| `ConsentChangedEvent` | `onConsentReady`, as on a phone. `onConsentReady` was observed twice for one choice on the emulator (cause not investigated). |
 | Notice and preferences click events | Not reported: `onAction` needs a view. |
 
 `dismissMessageOnBackPress` and the Back key listener are not used on a TV, Didomi's screens handle Back. Each of these events also fires on a phone; the TV handlers are gated on `television`.
