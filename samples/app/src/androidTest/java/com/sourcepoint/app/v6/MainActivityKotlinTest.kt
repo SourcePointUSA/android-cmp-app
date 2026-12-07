@@ -502,7 +502,7 @@ class MainActivityKotlinTest {
         wr { verify(exactly = 2) { spClient.onSpFinished(any()) } }
     }
 
-    @Ignore("Didomi SDK limitation, not fixable from the config: Didomi only enables the TCF when the SDK is a debug build or the notice config is downloaded from Didomi (ConfigurationRepository.handleCanBeEnabledFlag), so with a local config and a release SDK it stores IABTCF_gdprApplies = 0 and no TC string or other IABTCF_* purpose/vendor keys. See MIGRATION.md")
+    @Ignore("Didomi SDK limitation, not fixable from the config: Didomi only enables the TCF when the SDK is a debug build or the notice config is downloaded from Didomi (ConfigurationRepository.handleCanBeEnabledFlag), so with a local config and a release SDK it stores IABTCF_gdprApplies = 0 and no TC string or other IABTCF_* purpose/vendor keys. See docs/didomi-integration-internals.md")
     @Test
     fun given_a_gdpr_consent_VERIFY_the_IABTCF_keys_are_saved() = runBlocking<Unit> {
         val spClient = mockk<SpClient>(relaxed = true)
