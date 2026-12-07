@@ -376,7 +376,7 @@ The consent models expose new properties (additive API change):
 | `GlobalCmpConsent` | `acceptedCategories` | `List<String>` | Ids of the categories with `consented = true` |
 | `GlobalCmpConsent` | `gpcEnabled` | `Boolean?` | Always `null` |
 
-Before a user has made a choice the lists are empty and `expirationDate` is `null`. The `accepted*` lists are distinct and sorted. The `preloadConsent` web view payload is unchanged (`uuid` and `webConsentPayload`). `PreferencesConsent` has nothing new.
+Before a user has made a choice the lists are empty and `expirationDate` is `null`. The `accepted*` lists are distinct and sorted. The `preloadConsent` web view payload is unchanged (`uuid` and `webConsentPayload`). `PreferencesConsent` has nothing new. Not exposed: `rejectedAll` and `consentedAll` on `CCPAConsent` (derive them from `status`) and `systemId` on consentables (Didomi has no source for it).
 
 **Compatibility.** Adding these fields does not break clients: they are new properties with default values, and the constructors of the `*Internal` classes got the new parameters last, with defaults. Code that implements the consent interfaces itself keeps working, in Kotlin and in Java: the SDK is built with `-Xjvm-default=all-compatibility`, so the new members are real JVM default methods (Java implementors do not have to implement them, and Kotlin implementors compiled against an older SDK version do not throw `AbstractMethodError`), and `DefaultImpls` is kept for Kotlin clients on older compilers.
 
