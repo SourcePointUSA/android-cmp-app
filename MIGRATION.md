@@ -386,6 +386,6 @@ Didomi enables the TCF only when the Didomi SDK is a debug build or the notice c
 
 ## 7. Existing users
 
-Didomi can migrate consent stored by the Sourcepoint SDK (`sp.state`) into its own state on first launch, so migrated users may keep their choices. This is not guaranteed: it depends on the Didomi build in use, and consent that is not valid or has expired is not migrated. Migration of legacy `ccpa` consent must not be relied on (see [Legacy CCPA is not supported](#legacy-ccpa-is-not-supported)).
+Didomi can migrate consent stored by the Sourcepoint SDK (`sp.state`) into its own state on first launch, so migrated users may keep their choices. This is not guaranteed: it depends on the Didomi build in use, and consent that is not valid or has expired is not migrated. Those users are asked again: Didomi collects their consent anew and the notice is shown as for a new user. Migration of legacy `ccpa` consent must not be relied on (see [Legacy CCPA is not supported](#legacy-ccpa-is-not-supported)).
 
 The migration of consent stored by pre-7.x versions (`migrateLegacyToNewState`) has been **removed**: it needed the `accountId` and `propertyId` that are no longer part of the configuration.
