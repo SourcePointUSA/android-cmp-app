@@ -13,7 +13,6 @@ import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.model.MessageLanguage
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import io.didomi.sdk.Didomi
-import io.didomi.sdk.DidomiInitializeParameters
 import io.didomi.sdk.events.ErrorType
 import org.json.JSONObject
 import java.lang.ref.WeakReference
@@ -62,6 +61,11 @@ class DidomiIntegration(
     private var isClearingData = false
 
     private var currentView: View? = null
+
+    // Android TV: Didomi shows its own native screens, no View is handed out (see DidomiTelevision.kt)
+    private var television = false
+    private var tvUiShown = false
+    private val tvFinishCheck = Runnable { checkTvConsentUiFinished() }
 
     // Of the displayed UI: whether an action was reported, and the user's choice when it was displayed
     private var actionReported = false
@@ -113,15 +117,8 @@ class DidomiIntegration(
         DidomiLocalData.activeIntegration = WeakReference(this)
         DidomiLocalData.rememberContext(application)
 
-        val params = DidomiInitializeParameters(
-            apiKey = config.apiKey,
-            noticeId = config.noticeId,
-            languageCode = languageCode,
-            localConfigurationPath = config.localConfigurationPath,
-            remoteConfigurationUrl = config.remoteConfigurationUrl,
-            disableDidomiRemoteConfig = config.disableDidomiRemoteConfig,
-            handleConsentUIAutomatically = false // Manual UI mode
-        )
+        television = isTelevision(application)
+        val params = didomiInitializeParameters(config, languageCode, television)
 
         // Listener first, so that no event emitted during initialization is missed
         didomi.addEventListener(eventAdapter)
@@ -309,6 +306,9 @@ class DidomiIntegration(
         isDecidingMessage = false
         currentView = null
         pubData = null
+        mainHandler.removeCallbacks(tvFinishCheck)
+        eventAdapter.onNativeUiShown = null
+        eventAdapter.onNativeUiHidden = null
         eventAdapter.onAction = null
         eventAdapter.onConsentUIReady = null
         eventAdapter.onConsentUIFinished = null
@@ -346,6 +346,26 @@ class DidomiIntegration(
             }
         }
 
+        eventAdapter.onNativeUiShown = {
+            onMain {
+                if (!disposed && television) {
+                    mainHandler.removeCallbacks(tvFinishCheck)
+                    tvUiShown = true
+                    cancelTimeout()
+                }
+            }
+        }
+
+        // The notice hides before the preferences show when the user opens them: wait for things to settle
+        eventAdapter.onNativeUiHidden = {
+            onMain {
+                if (!disposed && television && tvUiShown) {
+                    mainHandler.removeCallbacks(tvFinishCheck)
+                    mainHandler.postDelayed(tvFinishCheck, TV_UI_SETTLE_MILLIS)
+                }
+            }
+        }
+
         eventAdapter.onAction = { type ->
             onMain {
                 if (currentView != null) actionReported = true
@@ -376,6 +396,16 @@ class DidomiIntegration(
         eventAdapter.onLanguageUpdateDone = { onMain { if (!disposed) languageUpdateDone() } }
 
         eventAdapter.onError = { type, message -> onMain { if (!disposed) didomiError(type, message) } }
+    }
+
+    /** Android TV: the counterpart of Didomi's UI finished event, which a native UI does not emit. */
+    private fun checkTvConsentUiFinished() {
+        if (disposed || !television) return
+        val noticeVisible = runCatching { didomi.isNoticeVisible() }.getOrDefault(false)
+        val preferencesVisible = runCatching { didomi.isPreferencesVisible() }.getOrDefault(false)
+        if (!tvConsentUiFinished(tvUiShown, noticeVisible, preferencesVisible)) return
+        tvUiShown = false
+        if (!consentWasReset) spClient.onSpFinished(getUserConsents())
     }
 
     private fun startLoad(activity: Activity, authId: String? = null): PendingLoad {
@@ -558,6 +588,7 @@ class DidomiIntegration(
         const val DEFAULT_MESSAGE_TIMEOUT_MILLIS = 5000L
         const val CUSTOM_CONSENT_TIMEOUT_MILLIS = 5000L
         const val LANGUAGE_UPDATE_TIMEOUT_MILLIS = 2000L
+        const val TV_UI_SETTLE_MILLIS = 500L
         const val TAG = "DidomiIntegration"
         val INITIALIZATION_ERRORS = setOf(
             ErrorType.NULL_PROPERTY,

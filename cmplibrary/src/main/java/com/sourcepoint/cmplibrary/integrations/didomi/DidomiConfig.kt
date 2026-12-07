@@ -8,6 +8,13 @@ package com.sourcepoint.cmplibrary.integrations.didomi
  * @param languageCode Language of the consent UI, e.g. `"fr"`. `null` uses the device language.
  * @param localConfigurationPath Path of a Didomi configuration file in the app assets. For development and testing only.
  * @param remoteConfigurationUrl URL of a Didomi configuration file. For development and testing only.
+ * @param tvNoticeId Id of the notice to show on Android TV devices. `null` lets Didomi pick the notice targeted at the app.
+ * The notice must be a TV notice, [noticeId] is not used on a TV.
+ * @param androidTvEnabled Whether the SDK may run on an Android TV device. Didomi refuses to initialize on a TV when it is
+ * `false`. Connected TV has to be enabled for the Didomi organization. On a TV, Didomi only uses its remote configuration:
+ * [localConfigurationPath], [remoteConfigurationUrl] and [disableDidomiRemoteConfig] are ignored.
+ * @param sdkPath Base URL Didomi loads its static files from, including the remote configuration, instead of its own CDN.
+ * For development and testing only, e.g. to serve a TV notice from a local server.
  * @param disableDidomiRemoteConfig `true` stops Didomi from fetching its remote configuration, so only [localConfigurationPath]
  * is used. For development and testing only.
  */
@@ -18,10 +25,15 @@ data class DidomiConfig @JvmOverloads constructor(
     val localConfigurationPath: String? = null,
     val remoteConfigurationUrl: String? = null,
     val disableDidomiRemoteConfig: Boolean = false,
+    val tvNoticeId: String? = null,
+    val androidTvEnabled: Boolean = true,
+    val sdkPath: String? = null,
 ) {
     init {
         require(apiKey.isNotBlank()) { "DidomiConfig.apiKey must not be blank" }
         requireNullOrNotBlank("noticeId", noticeId)
+        requireNullOrNotBlank("tvNoticeId", tvNoticeId)
+        requireNullOrNotBlank("sdkPath", sdkPath)
         requireNullOrNotBlank("languageCode", languageCode)
         requireNullOrNotBlank("localConfigurationPath", localConfigurationPath)
         requireNullOrNotBlank("remoteConfigurationUrl", remoteConfigurationUrl)

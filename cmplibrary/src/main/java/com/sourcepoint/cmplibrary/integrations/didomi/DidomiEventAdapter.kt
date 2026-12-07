@@ -9,6 +9,8 @@ import io.didomi.sdk.events.ErrorEvent
 import io.didomi.sdk.events.ErrorType
 import io.didomi.sdk.events.Event
 import io.didomi.sdk.events.EventListener
+import io.didomi.sdk.events.HideNoticeEvent
+import io.didomi.sdk.events.HidePreferencesEvent
 import io.didomi.sdk.events.LanguageUpdateFailedEvent
 import io.didomi.sdk.events.LanguageUpdatedEvent
 import io.didomi.sdk.events.NoticeClickAgreeEvent
@@ -18,6 +20,8 @@ import io.didomi.sdk.events.NoticeClickViewVendorsEvent
 import io.didomi.sdk.events.PreferencesClickAgreeToAllEvent
 import io.didomi.sdk.events.PreferencesClickDisagreeToAllEvent
 import io.didomi.sdk.events.PreferencesClickSaveChoicesEvent
+import io.didomi.sdk.events.ShowNoticeEvent
+import io.didomi.sdk.events.ShowPreferencesEvent
 
 /**
  * Adapter that wraps Didomi's EventListener and maps events to Sourcepoint's SpClient callbacks.
@@ -34,6 +38,26 @@ internal class DidomiEventAdapter : EventListener() {
 
     /** Called from whichever thread Didomi emits the event on. */
     var onAction: ((ActionType) -> Unit)? = null
+
+    /** Didomi's own notice or preferences screen was shown or hidden. The only UI signal Didomi gives on Android TV. */
+    var onNativeUiShown: (() -> Unit)? = null
+    var onNativeUiHidden: (() -> Unit)? = null
+
+    override fun showNotice(event: ShowNoticeEvent) {
+        onNativeUiShown?.invoke()
+    }
+
+    override fun showPreferences(event: ShowPreferencesEvent) {
+        onNativeUiShown?.invoke()
+    }
+
+    override fun hideNotice(event: HideNoticeEvent) {
+        onNativeUiHidden?.invoke()
+    }
+
+    override fun hidePreferences(event: HidePreferencesEvent) {
+        onNativeUiHidden?.invoke()
+    }
 
     override fun consentUIReady(event: ConsentUIReadyEvent) {
         event.uiEvent.view?.let { view ->

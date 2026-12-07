@@ -103,8 +103,11 @@ val consentLib by spConsentLibLazy {
 | `localConfigurationPath` | No | For development and testing only. |
 | `remoteConfigurationUrl` | No | For development and testing only. |
 | `disableDidomiRemoteConfig` | No | `true` stops Didomi from fetching its remote configuration so that only the local file is used. For development and testing only. |
+| `tvNoticeId` | No | The Didomi notice to use on an Android TV. It must be a TV notice, `noticeId` is not used on a TV. `null` lets Didomi pick the notice targeted at the app. See [Android TV](#android-tv). |
+| `androidTvEnabled` | No | Defaults to `true`. Didomi refuses to initialize on a TV when it is `false`. See [Android TV](#android-tv). |
+| `sdkPath` | No | Base URL (https) Didomi loads its static files from, including the remote configuration, instead of its own CDN. For development and testing only. |
 
-Use no local configuration and keep the remote one enabled in production. Didomi's other initialization parameters (provider id, country/region override, underage, `sdkPath`/`apiPath`, TV options) are not exposed.
+Use no local configuration and keep the remote one enabled in production. Didomi's other initialization parameters (provider id, country/region override, underage, `apiPath`) are not exposed.
 
 ### Config reference
 
@@ -291,7 +294,18 @@ Create the library in the Activity and call `loadMessage()` in `onResume()`, as 
 | Area | Now |
 |---|---|
 | Native messages | **No longer supported.** |
-| OTT / Android TV messages (`MessageType.OTT`, `LEGACY_OTT`) | **No longer supported.** `messageType` is ignored. |
+| OTT / Android TV messages (`MessageType.OTT`, `LEGACY_OTT`) | `messageType` is ignored. Android TV is supported with Didomi's TV notice, see [Android TV](#android-tv). |
+
+### Android TV
+
+The SDK runs on Android TV devices (UI mode television). Before, a TV device made Didomi throw at initialization.
+
+- **Configuration.** Create a TV notice in the Didomi console (Connected TV has to be enabled for your organization) and pass its id as `DidomiConfig.tvNoticeId`, or leave it `null` to let Didomi target the app. Didomi only uses its remote configuration on a TV: `localConfigurationPath`, `remoteConfigurationUrl` and `disableDidomiRemoteConfig` are ignored.
+- **The UI is Didomi's own.** Didomi's TV notice and preferences are native screens that Didomi starts in their own activities (`TVNoticeDialogActivity`, `TVPreferencesDialogActivity`), and they do not support the manual UI mode. The SDK therefore lets Didomi present them, and no view is handed to the client.
+- **Callbacks on a TV.** `onUIReady`, `onUIFinished` and `onAction` are **not called** (they need a view). `onConsentReady` is called when the user chooses, as on a phone. `onSpFinished` is called when the TV notice or preferences are closed (and right away, with `onConsentReady`, when no notice is needed). `onError` works as before.
+- **Back press.** The Back key is handled by Didomi's screens. `dismissMessageOnBackPress` has no effect on a TV.
+- **`loadMessage()` from `onResume()`.** The TV notice is a separate activity, so the host pauses and resumes around it. The SDK does not start a second load while the notice is displayed.
+- **FragmentActivity.** The host still has to be a `FragmentActivity`.
 
 ### Google Consent Mode
 
