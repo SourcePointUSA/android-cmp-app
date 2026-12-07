@@ -121,7 +121,7 @@ These end-to-end tests cannot run against Didomi and were removed:
 
 ## Open items
 
-- [ ] Refactor the `loadPrivacyManager` signatures (the `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` arguments are ignored).
+- [ ] Remove the deprecated `loadPrivacyManager` overloads in 8.0.0 (`loadPrivacyManager()` is the replacement; the overloads delegate to it in `SpConsentLibMobileCore` and ignore their arguments).
 - [ ] Android TV (OTT) support.
 - [ ] Rewrite the README for the Didomi-backed SDK: it still documents the Sourcepoint campaign configuration and message types.
 - [ ] Clean up dead code left from the Sourcepoint core flow.
