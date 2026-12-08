@@ -62,12 +62,6 @@ android {
         }
     }
 
-    sourceSets {
-        val sharedRes = "${project.rootDir.path}/ui-test-util/jsonFiles"
-        getByName("test").resources.srcDir(sharedRes)
-        getByName("androidTest").resources.srcDir(sharedRes)
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
