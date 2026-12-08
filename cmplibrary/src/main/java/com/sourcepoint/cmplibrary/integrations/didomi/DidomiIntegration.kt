@@ -512,6 +512,9 @@ class DidomiIntegration(
         if (!shouldCollect) {
             // Consent already collected, no UI to show
             finishLoad()
+            // Android TV: a load that comes in while a TV flow is pending (the host resumed when Didomi's TV activity closed)
+            // is not a second flow: the consent change was delivered and the settle delivers onSpFinished
+            if (tvDefersAlreadyCollectedCallbacks(television, tvUiShown)) return
             val consents = getUserConsents()
             spClient.onConsentReady(consents)
             spClient.onSpFinished(consents)

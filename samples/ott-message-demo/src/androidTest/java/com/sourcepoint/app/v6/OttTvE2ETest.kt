@@ -11,6 +11,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -110,6 +111,22 @@ class OttTvE2ETest {
     }
 
     @Test
+    fun one_choice_reports_one_consent_and_one_finish_when_the_host_reloads_on_resume() {
+        launch()
+        assertTrue(waitForNotice())
+
+        // The demo calls loadMessage() in onResume(): it runs when the TV notice's activity closes and the demo resumes
+        agree()
+
+        assertTrue("onSpFinished expected, got: ${status()}") { waitForStatus { it.contains("onSpFinished") } }
+        // Past the settle (500 ms) and any resume reload, nothing more may arrive
+        Thread.sleep(SETTLE_WAIT_MILLIS)
+        val events = status().split(" ")
+        assertEquals("one onConsentReady expected in: ${status()}", 1, events.count { it == "onConsentReady" })
+        assertEquals("one onSpFinished expected in: ${status()}", 1, events.count { it == "onSpFinished" })
+    }
+
+    @Test
     fun the_notice_is_not_shown_again_once_the_user_chose() {
         launch()
         assertTrue(waitForNotice())
@@ -127,5 +144,6 @@ class OttTvE2ETest {
     private companion object {
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 500L
+        const val SETTLE_WAIT_MILLIS = 3_000L
     }
 }

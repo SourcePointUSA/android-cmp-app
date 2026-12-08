@@ -305,7 +305,7 @@ The SDK runs on Android TV devices (UI mode television). Before, a TV device mad
 - **The UI is Didomi's own.** Didomi's TV notice and preferences are native screens that Didomi starts in their own activities (`TVNoticeDialogActivity`, `TVPreferencesDialogActivity`), and they do not support the manual UI mode. The SDK therefore lets Didomi present them, and no view is handed to the client.
 - **Callbacks on a TV.** `onUIReady`, `onUIFinished` and `onAction` are **not called** (they need a view). `onConsentReady` is called when the user chooses, as on a phone. `onSpFinished` is called when the TV notice or preferences are closed (and right away, with `onConsentReady`, when no notice is needed). `onError` works as before.
 - **Back press.** The Back key is handled by Didomi's screens. `dismissMessageOnBackPress` has no effect on a TV.
-- **`loadMessage()` from `onResume()`.** The TV notice is a separate activity, so the host pauses and resumes around it. The SDK does not start a second load while the notice is displayed.
+- **`loadMessage()` from `onResume()`.** The TV notice is a separate activity, so the host pauses and resumes around it. The SDK does not start a second load while the notice is displayed, and a `loadMessage()` that runs between the user's choice and the screens closing does not repeat `onConsentReady` or `onSpFinished`: one choice gives one `onConsentReady` and one `onSpFinished`.
 - **FragmentActivity.** The host still has to be a `FragmentActivity`.
 
 ### Google Consent Mode
