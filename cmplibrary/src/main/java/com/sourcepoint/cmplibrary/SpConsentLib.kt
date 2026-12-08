@@ -83,12 +83,40 @@ interface SpConsentLib {
 
     fun rejectAll()
 
-    fun loadPrivacyManager(pmId: String)
-    fun loadPrivacyManager(pmId: String, pmTab: PMTab)
-    fun loadPrivacyManager(pmId: String, pmTab: PMTab, useGroupPmIfAvailable: Boolean)
+    /**
+     * Opens Didomi's preferences. Which preferences are shown is up to the Didomi notice configuration.
+     */
+    fun loadPrivacyManager()
 
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, pmTab: PMTab)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, pmTab: PMTab, useGroupPmIfAvailable: Boolean)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     fun loadPrivacyManager(pmId: String, messageType: MessageType)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     fun loadPrivacyManager(pmId: String, pmTab: PMTab, messageType: MessageType)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     fun loadPrivacyManager(pmId: String, pmTab: PMTab, useGroupPmIfAvailable: Boolean, messageType: MessageType)
 
     fun showView(view: View)

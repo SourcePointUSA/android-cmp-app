@@ -116,33 +116,59 @@ class SpConsentLibMobileCore(
 
     override fun rejectAll() = didomiIntegration.rejectAll()
 
-    override fun loadPrivacyManager(pmId: String) = showPrivacyManager()
+    override fun loadPrivacyManager() = showPrivacyManager()
 
-    override fun loadPrivacyManager(pmId: String, pmTab: PMTab) = showPrivacyManager()
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    override fun loadPrivacyManager(pmId: String) = loadPrivacyManager()
 
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    override fun loadPrivacyManager(pmId: String, pmTab: PMTab) = loadPrivacyManager()
+
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     override fun loadPrivacyManager(
         pmId: String,
         pmTab: PMTab,
         useGroupPmIfAvailable: Boolean
-    ) = showPrivacyManager()
+    ) = loadPrivacyManager()
 
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     override fun loadPrivacyManager(
         pmId: String,
         messageType: MessageType
-    ) = showPrivacyManager()
+    ) = loadPrivacyManager()
 
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     override fun loadPrivacyManager(
         pmId: String,
         pmTab: PMTab,
         messageType: MessageType
-    ) = showPrivacyManager()
+    ) = loadPrivacyManager()
 
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
     override fun loadPrivacyManager(
         pmId: String,
         pmTab: PMTab,
         useGroupPmIfAvailable: Boolean,
         messageType: MessageType
-    ) = showPrivacyManager()
+    ) = loadPrivacyManager()
 
     // The privacy manager is Didomi's preferences: pmId, tab, campaign and message type don't apply to it
     private fun showPrivacyManager() {
