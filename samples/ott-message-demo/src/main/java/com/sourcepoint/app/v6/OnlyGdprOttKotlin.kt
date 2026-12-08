@@ -43,7 +43,7 @@ class OnlyGdprOttKotlin : AppCompatActivity() {
         setContentView(binding.root)
         supportActionBar?.hide()
 
-        binding.reviewConsentsGdpr.setOnClickListener { spConsentLib.loadPrivacyManager(PM_ID) }
+        binding.reviewConsentsGdpr.setOnClickListener { spConsentLib.loadPrivacyManager() }
         binding.reload.setOnClickListener { spConsentLib.loadMessage() }
         binding.clearAll.setOnClickListener {
             spConsentLib.clearLocalData()
@@ -105,8 +105,6 @@ class OnlyGdprOttKotlin : AppCompatActivity() {
 
     companion object {
         private const val TAG = "OttDemo"
-        // The privacy manager id is ignored by the Didomi-backed SDK
-        private const val PM_ID = "didomi"
         const val EXTRA_API_KEY = "api_key"
         const val EXTRA_TV_NOTICE_ID = "tv_notice_id"
         const val EXTRA_SDK_PATH = "sdk_path"

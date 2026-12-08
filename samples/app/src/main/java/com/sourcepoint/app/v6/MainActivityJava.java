@@ -12,7 +12,6 @@ import com.sourcepoint.cmplibrary.creation.SpConfigDataBuilder;
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig;
 import com.sourcepoint.cmplibrary.model.ConsentAction;
 import com.sourcepoint.cmplibrary.model.MessageLanguage;
-import com.sourcepoint.cmplibrary.model.PMTab;
 import com.sourcepoint.cmplibrary.model.exposed.*;
 import com.sourcepoint.cmplibrary.util.SpUtils;
 import kotlin.Lazy;
@@ -51,15 +50,9 @@ public class MainActivityJava extends AppCompatActivity {
                 new LocalClient()
         );
         findViewById(R.id.review_consents_gdpr).setOnClickListener(_v ->
-                spConsentLib.loadPrivacyManager(
-                        "488393",//"13111",
-                        PMTab.PURPOSES
-                ));
+                spConsentLib.loadPrivacyManager());
         findViewById(R.id.review_consents_ccpa).setOnClickListener(_v ->
-                spConsentLib.loadPrivacyManager(
-                        "14967",
-                        PMTab.PURPOSES
-                ));
+                spConsentLib.loadPrivacyManager());
         findViewById(R.id.clear_all).setOnClickListener(_v ->
                 SpUtils.clearAllData(this)
         );
