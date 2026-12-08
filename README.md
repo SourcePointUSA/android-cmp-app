@@ -183,10 +183,10 @@ Vendors and purposes are reported by their Sourcepoint id. The field-by-field de
 Let users review their choices, for example from a settings screen:
 
 ```kotlin
-spConsentLib.loadPrivacyManager(pmId = "<ignored>", pmTab = PMTab.PURPOSES)
+spConsentLib.loadPrivacyManager()
 ```
 
-Every overload of `loadPrivacyManager` opens Didomi's preferences screen. `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` are required by the current signatures but ignored. `PMTab` is `com.sourcepoint.cmplibrary.model.PMTab`. The result arrives through the same callbacks. `dismissMessage()` hides Didomi's notice and preferences.
+`loadPrivacyManager()` opens Didomi's preferences screen; which preferences are shown is up to the Didomi notice configuration. The overloads with `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` are deprecated (to be removed in 8.0.0): they call `loadPrivacyManager()` and ignore those arguments. The result arrives through the same callbacks. `dismissMessage()` hides Didomi's notice and preferences.
 
 # Rejecting all and custom consent
 

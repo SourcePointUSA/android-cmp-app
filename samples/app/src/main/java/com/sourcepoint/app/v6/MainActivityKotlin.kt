@@ -20,7 +20,6 @@ import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
 import com.sourcepoint.cmplibrary.model.ConsentAction
-import com.sourcepoint.cmplibrary.model.PMTab
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import org.json.JSONObject
 import org.koin.android.ext.android.inject
@@ -87,11 +86,11 @@ class MainActivityKotlin : AppCompatActivity() {
         binding = ActivityMainV7Binding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.rejectAllGdprButton.setOnClickListener { spConsentLib.rejectAll() }
-        binding.reviewConsentsGdpr.setOnClickListener { selectGDPRPM(dataProvider) }
-        binding.reviewConsentsCcpa.setOnClickListener { selectCCPAPM(dataProvider) }
-        binding.reviewConsentsUsnat.setOnClickListener { selectUSNATPM(dataProvider) }
-        binding.reviewConsentsGlobalcmp.setOnClickListener { selectGLOBALCMPPM(dataProvider) }
-        binding.reviewConsentsPreferences.setOnClickListener { selectPREFERENCES(dataProvider) }
+        binding.reviewConsentsGdpr.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsCcpa.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsUsnat.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsGlobalcmp.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsPreferences.setOnClickListener { spConsentLib.loadPrivacyManager() }
         setUpRegulationViews()
         binding.clearAll.setOnClickListener { spConsentLib.clearLocalData() }
         binding.authIdActivity.setOnClickListener { _: View? ->
@@ -245,91 +244,6 @@ class MainActivityKotlin : AppCompatActivity() {
             check { it.second as? Int }?.let { v -> spEditor.putInt(it.first, v) }
         }
         spEditor.apply()
-    }
-
-    private fun selectGDPRPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.gdprPmId,
-                    pmTab = PMTab.PURPOSES,
-                    useGroupPmIfAvailable = dataProvider.useGdprGroupPmIfAvailable,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.gdprPmId,
-                    pmTab = PMTab.PURPOSES,
-                    useGroupPmIfAvailable = dataProvider.useGdprGroupPmIfAvailable
-                )
-            }
-    }
-
-    private fun selectCCPAPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.ccpaPmId,
-                    pmTab = PMTab.PURPOSES,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.ccpaPmId,
-                    pmTab = PMTab.PURPOSES,
-                )
-            }
-    }
-
-    private fun selectUSNATPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.usnatPmId,
-                    pmTab = PMTab.PURPOSES,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.usnatPmId,
-                    pmTab = PMTab.PURPOSES,
-                )
-            }
-    }
-
-    private fun selectGLOBALCMPPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.globalcmpPmId,
-                    pmTab = PMTab.PURPOSES,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.globalcmpPmId,
-                    pmTab = PMTab.PURPOSES,
-                )
-            }
-    }
-
-    private fun selectPREFERENCES(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.preferencesCenterId,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.preferencesCenterId,
-                )
-            }
     }
 }
 
