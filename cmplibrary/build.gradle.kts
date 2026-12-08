@@ -30,13 +30,6 @@ android {
         }
     }
 
-    sourceSets {
-        val sharedRes = "${project.rootDir.path}/ui-test-util/jsonFiles"
-        getByName("test").resources.srcDir(sharedRes)
-        getByName("androidTest").resources.srcDir(sharedRes)
-        getByName("main").resources.srcDir("${projectDir.path}/files")
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -61,12 +54,12 @@ android {
 dependencies {
     implementation("com.sourcepoint:core:0.1.17")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
 
     testImplementation("org.json:json:20250107")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("io.mockk:mockk:1.13.16")
 }
 
 tasks.register("versionTxt") {

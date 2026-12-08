@@ -136,12 +136,22 @@ These end-to-end tests cannot run against Didomi and were removed:
 | `MainActivityKotlinTest.given_a_gdpr_consent_VERIFY_the_IABTCF_keys_are_saved` | Didomi SDK limitation: no TCF keys for a local configuration on a release Didomi SDK, see [above](#tcf-is-disabled-for-local-configs-on-release-builds). |
 | `FactoryKtTest.loadMessageWithAPlainActivityCallsOnError` | Needs a real Application and a ready Didomi to reach the `FragmentActivity` check: with the mocked Application of these tests Didomi never gets ready, so no error is reported. Needs a real Activity. |
 
+## Dead code cleanup
+
+The legacy Sourcepoint flow left code that nothing reaches. It was found with a grep-based reachability analysis (every top-level symbol, resource and fixture searched across `cmplibrary`, `integration_tests`, `samples`, `ui-test-util` and the docs) and removed:
+
+- `util/WebViewUtils.kt` (internal link-opening helpers, no caller) and `model/JsonToMapExt.kt` (internal JSON-to-map helpers, only used by their own test, `JsonToMapExtKtTest`, removed with it).
+- `cmplibrary/src/main/res` (`sample_native_message_v6.xml` and its strings, not referenced by any code or sample) and `assets/js_receiver.js` (not loaded by anything).
+- The `com.squareup.okhttp3:okhttp` dependency: no source of `cmplibrary` or its tests imports it any more (the only use was a test helper nobody called). `com.sourcepoint:core` stays, `SPConsents`, the exceptions, the actions and `DidomiLocalData` build on its models and `Repository`. `kotlinx-datetime` stays, the mapper uses it. The ProGuard consumer rules were left as they are: they keep `com.sourcepoint.**` and the serialization classes, and the `-dontwarn` lines for the OkHttp TLS providers still apply because `core` brings OkHttp at runtime.
+- `ui-test-util/jsonFiles` (all 50 fixtures; no test loads them) with the `sharedRes` source sets of `cmplibrary` and `metaapp`, the `fileToString.kt` test helper that read them, the unused `files` resource directory entry, and the unused Espresso helpers `checkConsentStateCCPA`, `checkConsentStateVendor`, `performClickPMTabSelected` and `tapOnToggle2`.
+
+`TransferFromNativeSDK` and `LegacyStateTest` were already gone. Deliberately kept although nothing in the repository uses them: the public API (`SpCmpBuilder.authId`, `dismissMessageOnBackPress`, `UnitySpClient` and `UnityUtils`, `setAuthId`, `preloadConsent`, `JSONObject.toJsonObject`, the exception classes, the deprecated `loadPrivacyManager` overloads, `SpBackPressOttDelegate`), the `ConnectionManager` interface (the e2e tests and `:app` inject it), the `<queries>` entry for `http` in the library manifest, and the `@Ignore`d `FactoryKtTest.loadMessageWithAPlainActivityCallsOnError`, which still describes real behaviour (the `FragmentActivity` check) and is not covered elsewhere.
+
 ## Open items
 
-- [ ] Refactor the `loadPrivacyManager` signatures (the `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` arguments are ignored).
+- [ ] Remove the deprecated `loadPrivacyManager` overloads in 8.0.0 (`loadPrivacyManager()` is the replacement; the overloads delegate to it in `SpConsentLibMobileCore` and ignore their arguments).
 - [ ] Android TV (OTT) support.
 - [ ] Rewrite the README for the Didomi-backed SDK: it still documents the Sourcepoint campaign configuration and message types.
-- [ ] Clean up dead code left from the Sourcepoint core flow.
 - [ ] Publish the Didomi Android artifact that contains `Purpose.namespaces` (and the manual UI mode), so purposes can be reported by Sourcepoint id.
 - [ ] Verify migration of Sourcepoint consent (`sp.state`) by Didomi from the Android SDK, including `usNat`.
 - [ ] Add a `ccpa` module to Didomi's web SDK or manual UI mode to its native UI (Didomi side), if legacy CCPA has to be supported.

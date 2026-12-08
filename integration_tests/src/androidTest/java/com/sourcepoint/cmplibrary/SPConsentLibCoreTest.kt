@@ -1,5 +1,6 @@
 package com.sourcepoint.cmplibrary
 
+import android.app.Activity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.uitestutil.assertEquals
@@ -10,6 +11,8 @@ import com.sourcepoint.cmplibrary.exception.RenderingAppException
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiClientBinding
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
+import com.sourcepoint.cmplibrary.model.PMTab
+import com.sourcepoint.cmplibrary.model.exposed.MessageType
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import com.sourcepoint.cmplibrary.util.clearAllData
 import com.sourcepoint.cmplibrary.util.userConsents
@@ -20,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
 // Consent collection and UI are handled by Didomi, so what's covered here is what SpConsentLibMobileCore does on its own.
@@ -58,13 +62,58 @@ class SPConsentLibCoreTest {
 
     @Test
     fun loadPrivacyManagerCallsOnErrorIfThereIsNoActivity() = runBlocking<Unit> {
-        getConsentLib().loadPrivacyManager(pmId = "123")
+        getConsentLib().loadPrivacyManager()
         wr {
             verify(exactly = 0) { spClient.onUIReady(any()) }
             recording.errors.size.assertEquals(1)
             (recording.errors.single() is RenderingAppException).assertTrue()
             recording.errors.single().description.assertEquals("Activity not available for Didomi integration")
         }
+    }
+
+    @Test
+    fun loadPrivacyManagerOpensDidomiPreferencesInTheActivity() {
+        val (lib, didomi, activity) = consentLibWithMockedDidomi()
+        lib.loadPrivacyManager()
+        verify(exactly = 1) { didomi.showPrivacyManager(activity) }
+        recording.errors.isEmpty().assertTrue()
+    }
+
+    // Every deprecated overload keeps working and ends up in the no-argument one
+    @Suppress("DEPRECATION")
+    @Test
+    fun deprecatedLoadPrivacyManagerOverloadsOpenDidomiPreferences() {
+        val (lib, didomi, activity) = consentLibWithMockedDidomi()
+        lib.loadPrivacyManager("123")
+        lib.loadPrivacyManager("123", PMTab.PURPOSES)
+        lib.loadPrivacyManager("123", PMTab.PURPOSES, true)
+        lib.loadPrivacyManager("123", MessageType.OTT)
+        lib.loadPrivacyManager("123", PMTab.FEATURES, MessageType.MOBILE)
+        lib.loadPrivacyManager("123", PMTab.PURPOSES, false, MessageType.OTT)
+        verify(exactly = 6) { didomi.showPrivacyManager(activity) }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun deprecatedLoadPrivacyManagerOverloadsCallOnErrorIfThereIsNoActivity() = runBlocking<Unit> {
+        getConsentLib().loadPrivacyManager("123", PMTab.PURPOSES)
+        wr {
+            recording.errors.size.assertEquals(1)
+            recording.errors.single().description.assertEquals("Activity not available for Didomi integration")
+        }
+    }
+
+    private fun consentLibWithMockedDidomi(): Triple<SpConsentLib, DidomiIntegration, Activity> {
+        val didomi = mockk<DidomiIntegration>(relaxed = true)
+        val activity = plainActivity()
+        val lib = SpConsentLibMobileCore(
+            activity = WeakReference(activity),
+            context = context,
+            spClient = spClient,
+            didomiIntegration = didomi,
+            binding = DidomiClientBinding(DidomiConfig(apiKey = "test-api-key"), spClient),
+        )
+        return Triple(lib, didomi, activity)
     }
 
     @Test
