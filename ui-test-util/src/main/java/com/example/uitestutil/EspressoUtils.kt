@@ -99,40 +99,6 @@ fun checkConsentState(consent: String, selected: Boolean, stackType: String) {
 
 
 @Throws(Throwable::class)
-fun checkConsentStateCCPA(consent: String, selected: Boolean, stackType: String) {
-    onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[@class='$stackType']"))
-        .withContextualElement(findElement(Locator.XPATH, "//button[@aria-checked='$selected']"))
-        .withElement(findElement(Locator.XPATH, "//span[text()='$consent']"))
-        .perform(webScrollIntoView())
-}
-
-@Throws(Throwable::class)
-fun checkConsentStateVendor(selected: Boolean, stackType: String) {
-    onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[@class='$stackType']"))
-        .withElement(findElement(Locator.XPATH, "//button[@aria-checked='$selected']"))
-        .perform(webScrollIntoView())
-}
-
-@Throws(Throwable::class)
-fun performClickPMTabSelected(expected: String) {
-    onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[contains(@class, 'pm-tab') and text()='$expected']"))
-        .perform(webScrollIntoView())
-        .perform(webClick())
-}
-
-@Throws(Throwable::class)
-fun tapOnToggle2(property: String, tapOnlyWhen: Boolean) {
-    onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[@class='tcfv2-stack']"))
-        .withContextualElement(findElement(Locator.XPATH, "//button[@aria-checked='$tapOnlyWhen' and @aria-label='$property']"))
-        .perform(webScrollIntoView())
-        .perform(webClick())
-}
-
-@Throws(Throwable::class)
 fun performClickOnWebViewByXPath(xpath: String) {
     onWebView()
         .withElement(findElement(Locator.XPATH, xpath))
