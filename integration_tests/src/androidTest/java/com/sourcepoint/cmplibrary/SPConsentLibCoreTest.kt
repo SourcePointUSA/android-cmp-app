@@ -75,7 +75,7 @@ class SPConsentLibCoreTest {
     fun loadPrivacyManagerOpensDidomiPreferencesInTheActivity() {
         val (lib, didomi, activity) = consentLibWithMockedDidomi()
         lib.loadPrivacyManager()
-        verify(exactly = 1) { didomi.showPrivacyManager(activity) }
+        verify(exactly = 1) { didomi.showPrivacyManager(any(), activity) }
         recording.errors.isEmpty().assertTrue()
     }
 
@@ -90,7 +90,7 @@ class SPConsentLibCoreTest {
         lib.loadPrivacyManager("123", MessageType.OTT)
         lib.loadPrivacyManager("123", PMTab.FEATURES, MessageType.MOBILE)
         lib.loadPrivacyManager("123", PMTab.PURPOSES, false, MessageType.OTT)
-        verify(exactly = 6) { didomi.showPrivacyManager(activity) }
+        verify(exactly = 6) { didomi.showPrivacyManager(any(), activity) }
     }
 
     @Suppress("DEPRECATION")
