@@ -42,6 +42,7 @@ android {
 dependencies {
     implementation(project(":cmplibrary"))
     androidTestImplementation("androidx.activity:activity:1.9.3")
+    androidTestImplementation("androidx.fragment:fragment:1.8.5")
     implementation("com.sourcepoint:core:0.1.17")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

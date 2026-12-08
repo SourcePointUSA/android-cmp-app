@@ -103,6 +103,7 @@ val consentLib by spConsentLibLazy {
 | `localConfigurationPath` | No | For development and testing only. |
 | `remoteConfigurationUrl` | No | For development and testing only. |
 | `disableDidomiRemoteConfig` | No | `true` stops Didomi from fetching its remote configuration so that only the local file is used. For development and testing only. |
+| `messageInactivityTimeoutMillis` | No | Default `0`: off. A positive value turns on [`onMessageInactivityTimeout`](#onnointentactivitiesfound-and-onmessageinactivitytimeout). Also a parameter of `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis)`. |
 
 Use no local configuration and keep the remote one enabled in production. Didomi's other initialization parameters (provider id, country/region override, underage, `sdkPath`/`apiPath`, TV options) are not exposed.
 
@@ -121,7 +122,7 @@ Use no local configuration and keep the remote one enabled in production. Didomi
 | `messageTimeout`, `addMessageTimeout(...)` | **Works**, see [Timeouts](#timeouts). |
 | `dismissMessageOnBackPress` (`SpCmpBuilder`, `makeConsentLib(...)`) | **Works** as before, see [Back press](#back-press). On the `config { }` builder the property and `dismissMessageOnBackPress(...)` stay as they were: they were never read there. |
 | `connectionManager` | **Works**, see [Offline errors](#offline-errors). |
-| `addDidomiConfig(DidomiConfig(...))`, `addDidomiConfig(apiKey, noticeId, languageCode)` | **New, required** |
+| `addDidomiConfig(DidomiConfig(...))`, `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis)` | **New, required** |
 
 ### Breaking changes of the initializer
 
@@ -199,8 +200,8 @@ rejectAll()
 | `onError(error)` | Unchanged | Didomi errors arrive as `RenderingAppException(description)`. Timeouts and a host that is not a `FragmentActivity` also arrive here. See [Offline errors](#offline-errors). | **Works** |
 | `onAction(view, consentAction)` | Unchanged | See [`onAction`](#onaction). | **Works** (approximate) |
 | `onNativeMessageReady(...)`, `onMessageReady(...)` | **Removed** | Native messages are no longer supported. | **Removed** |
-| `onNoIntentActivitiesFound(url)` | Unchanged | Never called. | **Ignored** |
-| `onMessageInactivityTimeout()` | Unchanged | Never called. | **Ignored** |
+| `onNoIntentActivitiesFound(url)` | Unchanged | Called on the main thread when a link in Didomi's UI cannot be opened because no app handles it (Didomi would crash the host app with an `ActivityNotFoundException`); the navigation is dropped. Needs Android 8.0 (API 26) or newer: on older versions Didomi's behavior is unchanged and the callback is never called. See [`onNoIntentActivitiesFound`](#onnointentactivitiesfound-and-onmessageinactivitytimeout). | **Works** (API 26+) |
+| `onMessageInactivityTimeout()` | Unchanged | Opt-in: called once per displayed UI when the user leaves it alone for `DidomiConfig.messageInactivityTimeoutMillis`. Never called with the default (`0`, off). | **Works** (opt-in) |
 
 ### Removed types and functions
 
@@ -215,6 +216,13 @@ rejectAll()
 | `migrateLegacyToNewState` (migration of consent stored by pre-7.x versions) | It needed the `accountId` and `propertyId`, which are no longer part of the configuration. See [Existing users](#7-existing-users). |
 
 ## 5. Behaviour changes
+
+### `onNoIntentActivitiesFound` and `onMessageInactivityTimeout`
+
+Both are called on the main thread, to the `SpClient` of the library that the displayed UI was delivered to.
+
+- **`onNoIntentActivitiesFound(url)`.** A link in the notice that leaves the page (for example a `mailto:` or a custom scheme) is opened by Didomi with `startActivity`, which fails when no app can handle it. The SDK wraps the `WebViewClient` of the view it hands to `onUIReady` (once per view): such a failure no longer crashes the app, the link is not followed and the callback receives the url. A `SecurityException` from the same call is reported the same way. It relies on `WebView.getWebViewClient()`, which exists from API 26: on Android 7.1 and older nothing is wrapped, Didomi keeps its behavior and the callback is never called. If you replace the view's `WebViewClient` yourself the callback stops.
+- **`onMessageInactivityTimeout()`.** Off by default. Set `DidomiConfig.messageInactivityTimeoutMillis` (`> 0`, for example `30_000`) to turn it on: the countdown starts when the view is delivered to `onUIReady` and restarts on every touch, key or scroll (generic motion) on the view and on every `onAction`. When it runs out the callback is called once for that UI, and not again until another UI is displayed. It stops when the UI is finished or dismissed, and when the library is disposed or released. The SDK observes the view with a touch and a generic motion listener that never consume the event; setting your own on the view replaces them, and then only keys and actions restart the countdown. The SDK does not dismiss the UI: that is up to the callback.
 
 ### Threading
 

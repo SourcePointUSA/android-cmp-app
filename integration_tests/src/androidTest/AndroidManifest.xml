@@ -4,5 +4,9 @@
         <activity
             android:name="com.sourcepoint.cmplibrary.BackTestActivity"
             android:exported="false" />
+        <activity
+            android:name="com.sourcepoint.cmplibrary.NoticeTestActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light" />
     </application>
 </manifest>

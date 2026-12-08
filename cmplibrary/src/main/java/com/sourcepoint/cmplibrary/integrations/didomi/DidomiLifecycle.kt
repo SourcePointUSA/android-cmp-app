@@ -1,5 +1,6 @@
 package com.sourcepoint.cmplibrary.integrations.didomi
 
+import android.content.ActivityNotFoundException
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -73,6 +74,9 @@ internal class ConsentUiSession<V : Any, O : Any> {
         discarded += view
         return view
     }
+
+    /** @return who the end of [view] is reported to while it is displayed or on its way out, null otherwise. */
+    fun ownerOf(view: V): O? = if (delivered === view) owner else ending[view]
 
     fun takeInterrupted(): UiKind? = interrupted.also { interrupted = null }
 }
@@ -184,3 +188,66 @@ internal class DisposeGuard(private val report: (String) -> Unit) {
         return false
     }
 }
+
+/** Runs a task later, like a Handler: a seam so that the timers can be tested without Android. */
+internal interface TimerScheduler {
+    fun postDelayed(delayMillis: Long, task: Runnable)
+    fun remove(task: Runnable)
+}
+
+/**
+ * Tells once that the user left the displayed consent UI alone for [timeoutMillis]. [start] begins the countdown for a
+ * newly displayed UI, [interaction] (touch, key, scroll, action) restarts it, and [stop] ends the watch. After it fired
+ * it is quiet until the next [start]. A [timeoutMillis] of 0 or less turns it off: nothing is ever scheduled.
+ */
+internal class InactivityWatch(
+    private val timeoutMillis: Long,
+    private val scheduler: TimerScheduler,
+    private val onInactive: () -> Unit,
+) {
+    private var running = false
+    private val expire = Runnable {
+        if (!running) return@Runnable
+        running = false
+        onInactive()
+    }
+
+    val enabled: Boolean get() = timeoutMillis > 0
+
+    fun start() {
+        if (!enabled) return
+        running = true
+        restart()
+    }
+
+    fun interaction() {
+        if (running) restart()
+    }
+
+    fun stop() {
+        running = false
+        scheduler.remove(expire)
+    }
+
+    private fun restart() {
+        scheduler.remove(expire)
+        scheduler.postDelayed(timeoutMillis, expire)
+    }
+}
+
+/**
+ * Runs [navigate] (what Didomi does with a link that leaves the notice: start an activity) and keeps its failure from
+ * crashing the host: when nothing can open [url] the navigation is consumed and [onNoActivity] is told.
+ * @return what [navigate] returned, true when it failed.
+ */
+internal inline fun consumeUnopenableNavigation(url: String, onNoActivity: (String) -> Unit, navigate: () -> Boolean): Boolean =
+    try {
+        navigate()
+    } catch (e: ActivityNotFoundException) {
+        onNoActivity(url)
+        true
+    } catch (e: SecurityException) {
+        // An activity exists but may not be started by this app: for the client that is the same as none
+        onNoActivity(url)
+        true
+    }
