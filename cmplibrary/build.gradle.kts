@@ -30,6 +30,11 @@ android {
         }
     }
 
+    testOptions {
+        // android.jar stubs (Handler, Looper, View, Log) return defaults instead of throwing in JVM tests
+        unitTests.isReturnDefaultValues = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -59,6 +64,8 @@ dependencies {
 
     testImplementation("org.json:json:20250107")
     testImplementation("junit:junit:4.13.2")
+    // Mocks the final Didomi class and singleton, no Robolectric needed (see docs/didomi-integration-internals.md)
+    testImplementation("org.mockito:mockito-core:5.23.0")
     testImplementation("io.mockk:mockk:1.13.16")
 }
 

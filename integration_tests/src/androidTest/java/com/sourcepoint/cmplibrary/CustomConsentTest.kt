@@ -3,6 +3,7 @@ package com.sourcepoint.cmplibrary
 import com.example.uitestutil.assertEquals
 import com.example.uitestutil.assertTrue
 import com.example.uitestutil.wr
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiClientBinding
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
 import com.sourcepoint.cmplibrary.model.exposed.GDPRPurposeGrants
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
@@ -28,11 +29,13 @@ class CustomConsentTest {
     private val readyDidomiConfig = testDidomiConfig.copy(apiKey = "00000000-0000-4000-8000-000000000000")
     private val recording = RecordingSpClient()
     private lateinit var integration: DidomiIntegration
+    private lateinit var binding: DidomiClientBinding
 
     @Before
     fun setUp() = runBlocking {
-        integration = DidomiIntegration(readyDidomiConfig, recording.client)
-        integration.initialize(targetApplication)
+        binding = DidomiClientBinding(readyDidomiConfig, recording.client)
+        integration = DidomiIntegration.obtain()
+        integration.attach(binding, targetApplication)
         // An empty call changes nothing and succeeds only when the integration is ready: it is the readiness probe
         wr(delay = 500, times = 60) {
             recording.errors.clear()
@@ -43,7 +46,7 @@ class CustomConsentTest {
 
     @After
     fun tearDown() {
-        integration.dispose()
+        integration.release(binding)
     }
 
     /** @return whether [success] was called, and the consent it was called with. */
@@ -57,8 +60,8 @@ class CustomConsentTest {
         var consent: SPConsents? = null
         var succeeded = false
         val callback = { c: SPConsents? -> consent = c; succeeded = true; done.countDown() }
-        if (grant) integration.customConsentGDPR(vendors, categories, legInt, callback)
-        else integration.deleteCustomConsentTo(vendors, categories, legInt, callback)
+        if (grant) integration.customConsentGDPR(binding, vendors, categories, legInt, callback)
+        else integration.deleteCustomConsentTo(binding, vendors, categories, legInt, callback)
         // Failures are reported to onError only: give them a moment to arrive
         done.await(4, TimeUnit.SECONDS)
         return succeeded to consent

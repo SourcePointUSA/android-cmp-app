@@ -103,6 +103,7 @@ val consentLib by spConsentLibLazy {
 | `localConfigurationPath` | No | For development and testing only. |
 | `remoteConfigurationUrl` | No | For development and testing only. |
 | `disableDidomiRemoteConfig` | No | `true` stops Didomi from fetching its remote configuration so that only the local file is used. For development and testing only. |
+| `messageInactivityTimeoutMillis` | No | Default `0`: off. A positive value turns on [`onMessageInactivityTimeout`](#onnointentactivitiesfound-and-onmessageinactivitytimeout). Also a parameter of `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis)`. |
 
 Use no local configuration and keep the remote one enabled in production. Didomi's other initialization parameters (provider id, country/region override, underage, `sdkPath`/`apiPath`, TV options) are not exposed.
 
@@ -121,7 +122,7 @@ Use no local configuration and keep the remote one enabled in production. Didomi
 | `messageTimeout`, `addMessageTimeout(...)` | **Works**, see [Timeouts](#timeouts). |
 | `dismissMessageOnBackPress` (`SpCmpBuilder`, `makeConsentLib(...)`) | **Works** as before, see [Back press](#back-press). On the `config { }` builder the property and `dismissMessageOnBackPress(...)` stay as they were: they were never read there. |
 | `connectionManager` | **Works**, see [Offline errors](#offline-errors). |
-| `addDidomiConfig(DidomiConfig(...))`, `addDidomiConfig(apiKey, noticeId, languageCode)` | **New, required** |
+| `addDidomiConfig(DidomiConfig(...))`, `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis)` | **New, required** |
 
 ### Breaking changes of the initializer
 
@@ -166,15 +167,15 @@ Didomi's UI needs a `FragmentActivity` (for example `AppCompatActivity`). This i
 | Method | Syntax | Behaviour | Status |
 |---|---|---|---|
 | `loadMessage()` and overloads | Unchanged | Shows Didomi's notice if consent is needed. `authId` is synced first, see [`authId`](#authid). `cmpViewId` is **Ignored**. `pubData` only goes along with `onAction`, see [`pubData`](#pubdata). Calling it again while a consent UI is displayed (e.g. from `onResume`) does nothing. | **Works** |
-| `loadPrivacyManager()` | **New**, no arguments | Opens Didomi's preferences screen. Which preferences are shown is up to the Didomi notice configuration. This is the method to use. | **Works** |
+| `loadPrivacyManager()` | **New**, no arguments | Opens Didomi's preferences screen. Which preferences are shown is up to the Didomi notice configuration. This is the method to use. Didomi hands the preferences over in their own view, like the notice: `onUIReady(view)`, then `onAction`, `onUIFinished(view)` and `onSpFinished`. When the notice is displayed, the preferences open in its view and no new `onUIReady` comes. A `loadMessage` and a `loadPrivacyManager` that replace each other before Didomi shows anything are not both honoured: the newer wins and `SpClient.onError` is called for the lost one. | **Works** |
 | `loadPrivacyManager(...)` (6 overloads with `pmId`, `pmTab`, `useGroupPmIfAvailable`, `messageType`) | `campaignType` argument **Removed**. **Deprecated** with `ReplaceWith("loadPrivacyManager()")`, to be removed in 8.0.0 | Still open Didomi's preferences screen by calling `loadPrivacyManager()`. `pmId`, `pmTab`, `useGroupPmIfAvailable` and `messageType` are **Ignored**. | **Works** (deprecated) |
 | `rejectAll(campaignType)` | Now `rejectAll()`: `campaignType` is **Removed** together with `CampaignType`, Didomi rejects every regulation at once. This signature is final. | Rejects all purposes and vendors. `SpClient.onConsentReady` is called with the new consent, or right away if everything was already rejected. A displayed consent UI is **not** dismissed (call `dismissMessage()` if you want that). `onConsentReady` is not called while a `loadMessage` is still deciding whether to show the notice: that load reports the consent itself. If the SDK has not reported Didomi as ready yet, `SpClient.onError` is called and the request is not queued. | **Works** |
 | `customConsentGDPR(...)`, `deleteCustomConsentTo(...)` | Unchanged | See [Custom consent](#custom-consent). | **Works** |
 | `clearLocalData()` | Unchanged | Removes consent and user data. No callback is called. A displayed consent UI is dismissed first (`onUIFinished` is called, `onSpFinished` is not). Consent events still in flight when the clear happens are dropped. The next `loadMessage()` shows the notice again. Safe to call before Didomi is ready: the reset is applied during its initialization. | **Works** |
 | `dismissMessage()` | Unchanged | Hides Didomi's notice and preferences. | **Works** |
 | `showView(view)` / `removeView(view)` | Unchanged | Same helpers, used with the view from `onUIReady` / `onUIFinished`. | **Works** |
-| `dispose()` | Unchanged | No longer deprecated. **Optional**: the SDK releases Didomi's listeners by itself when the Activity is destroyed. | **Works** |
-| `cleanUserDataOnError` | Unchanged | Calls `clearLocalData()` before `SpClient.onError`, for errors reported by the SDK or Didomi. Not for any error of `rejectAll()`, `customConsentGDPR(...)` or `deleteCustomConsentTo(...)` (not ready, unknown ids or Didomi failing). | **Works** |
+| `dispose()` | Unchanged | No longer deprecated. **Optional**: the SDK releases the library by itself when the Activity is destroyed. It stops the callbacks of that library and dismisses the consent UI it displays; other libraries and Didomi itself are not affected. **Every later call on a disposed library calls `SpClient.onError`** (the message says it was disposed) instead of being silently ignored. | **Works** |
+| `cleanUserDataOnError` | Unchanged | Calls `clearLocalData()` before `SpClient.onError`, for errors reported by the SDK or Didomi. Not for any error of `rejectAll()`, `customConsentGDPR(...)` or `deleteCustomConsentTo(...)` (not ready, unknown ids or Didomi failing). **Not for network related errors** (Didomi failing to initialize or to load, the UI timeout, offline): they are transient and must not wipe a consent the user gave. | **Works** |
 | `handleOnBackPress(...)` | Unchanged (already deprecated) | No effect. | **Ignored** |
 
 `loadPrivacyManager` and `rejectAll`, before and after:
@@ -196,12 +197,12 @@ rejectAll()
 | `onUIReady(view)` | Unchanged | `view` is Didomi's WebView. It is delivered when Didomi creates it, **before the page has finished loading**. Add it with `showView(view)`. | **Works** |
 | `onUIFinished(view)` | Unchanged | Remove the view with `removeView(view)`. Didomi may already have destroyed the view, so do not use it for anything else. | **Works** |
 | `onConsentReady(consent)` | Unchanged | Called when the user's consent changes, and when no UI is needed (before `onSpFinished`). The `SPConsents` payload comes from Didomi, see [Consent data](#6-supported-regulations-and-limits). | **Works** |
-| `onSpFinished(consents)` | Unchanged | Called when Didomi's UI is finished, or right after `onConsentReady` when no UI is needed. Same payload. | **Works** |
+| `onSpFinished(consents)` | Unchanged | Called when Didomi's UI is finished, or right after `onConsentReady` when no UI is needed. Same payload. When the user made a choice, it waits (at most 2 seconds) until Didomi reported that it saved it, so the payload, IAB strings included, is the saved one; `onConsentReady` then comes first. | **Works** |
 | `onError(error)` | Unchanged | Didomi errors arrive as `RenderingAppException(description)`. Timeouts and a host that is not a `FragmentActivity` also arrive here. See [Offline errors](#offline-errors). | **Works** |
 | `onAction(view, consentAction)` | Unchanged | See [`onAction`](#onaction). | **Works** (approximate) |
 | `onNativeMessageReady(...)`, `onMessageReady(...)` | **Removed** | Native messages are no longer supported. | **Removed** |
-| `onNoIntentActivitiesFound(url)` | Unchanged | Never called. | **Ignored** |
-| `onMessageInactivityTimeout()` | Unchanged | Never called. | **Ignored** |
+| `onNoIntentActivitiesFound(url)` | Unchanged | Called on the main thread when a link in Didomi's UI cannot be opened because no app handles it (Didomi would crash the host app with an `ActivityNotFoundException`); the navigation is dropped. Needs Android 8.0 (API 26) or newer: on older versions Didomi's behavior is unchanged and the callback is never called. See [`onNoIntentActivitiesFound`](#onnointentactivitiesfound-and-onmessageinactivitytimeout). | **Works** (API 26+) |
+| `onMessageInactivityTimeout()` | Unchanged | Opt-in: called once per displayed UI when the user leaves it alone for `DidomiConfig.messageInactivityTimeoutMillis`. Never called with the default (`0`, off). | **Works** (opt-in) |
 
 ### Removed types and functions
 
@@ -216,6 +217,13 @@ rejectAll()
 | `migrateLegacyToNewState` (migration of consent stored by pre-7.x versions) | It needed the `accountId` and `propertyId`, which are no longer part of the configuration. See [Existing users](#7-existing-users). |
 
 ## 5. Behaviour changes
+
+### `onNoIntentActivitiesFound` and `onMessageInactivityTimeout`
+
+Both are called on the main thread, to the `SpClient` of the library that the displayed UI was delivered to.
+
+- **`onNoIntentActivitiesFound(url)`.** A link in the notice that leaves the page (for example a `mailto:` or a custom scheme) is opened by Didomi with `startActivity`, which fails when no app can handle it. The SDK wraps the `WebViewClient` of the view it hands to `onUIReady` (once per view): such a failure no longer crashes the app, the link is not followed and the callback receives the url. A `SecurityException` from the same call is reported the same way. It relies on `WebView.getWebViewClient()`, which exists from API 26: on Android 7.1 and older nothing is wrapped, Didomi keeps its behavior and the callback is never called. If you replace the view's `WebViewClient` yourself the callback stops.
+- **`onMessageInactivityTimeout()`.** Off by default. Set `DidomiConfig.messageInactivityTimeoutMillis` (`> 0`, for example `30_000`) to turn it on: the countdown starts when the view is delivered to `onUIReady` and restarts on every touch, key or scroll (generic motion) on the view and on every `onAction`. When it runs out the callback is called once for that UI, and not again until another UI is displayed. It stops when the UI is finished or dismissed, and when the library is disposed or released. The SDK observes the view with a touch and a generic motion listener that never consume the event; setting your own on the view replaces them, and then only keys and actions restart the countdown. The SDK does not dismiss the UI: that is up to the callback.
 
 ### Threading
 
@@ -237,7 +245,7 @@ Called on the main thread when the user clicks in Didomi's UI, with the `view` f
 - `pubData` is the one given to `loadMessage`, `consentLanguage` is the requested language (see [Language](#language)), `messageId` is empty and the other fields are empty or `null`.
 - `MSG_CANCEL` (notice) and `PM_DISMISS` (preferences) are only reported when the user presses Back with `dismissMessageOnBackPress` enabled (Didomi has no event for dismissing without a choice). `CUSTOM` is never reported.
 - US notices emit no click event: when the user's choice changes while a US notice is displayed and no action was reported, `onAction` is called right before `onUIFinished` with the type derived from the choice (`ACCEPT_ALL` when every purpose is on, `REJECT_ALL` when none is, `SAVE_AND_EXIT` otherwise).
-- Not reported: choices made with `rejectAll()` or `customConsentGDPR(...)`, actions from the preferences opened with `loadPrivacyManager` (no view is delivered for them), and anything after `clearLocalData()`.
+- Not reported: choices made with `rejectAll()` or `customConsentGDPR(...)`, and anything after `clearLocalData()`. The preferences opened with `loadPrivacyManager` are reported like the notice: Didomi hands their view over too.
 - The order against `onConsentReady` is not guaranteed: the action usually arrives first but may come after.
 - **The returned action is ignored.** Didomi has already applied the choice, and neither the type nor `pubData` can be changed or sent to a server.
 
@@ -281,11 +289,15 @@ The language is resolved once: `DidomiConfig.languageCode` if not blank, else `m
 
 `dismissMessageOnBackPress` works as before. With `true` (default) the Back key on the consent UI reports `onAction` with `MSG_CANCEL` (notice) or `PM_DISMISS` (preferences) and dismisses it without consent (`onUIFinished`, then `onSpFinished`). With `false` Back is swallowed and the message stays. The returned action is ignored.
 
-It is a key listener on the view handed to `onUIReady`, so it only fires while that view has focus (the SDK requests focus after `onUIReady`). If your Activity handles Back before the view does, call `dismissMessage()` yourself.
+When the Activity is a `ComponentActivity` (any `AppCompatActivity`), the SDK registers a callback on its `OnBackPressedDispatcher` while the consent UI is displayed, which is what the system's predictive back needs. The callback is added last, so it takes Back before callbacks your Activity registered earlier. For other Activities, and as a fallback, there is a key listener on the view handed to `onUIReady`, which only fires while that view has focus (the SDK requests focus after `onUIReady`).
 
 ### Rotation and lifecycle
 
-Create the library in the Activity and call `loadMessage()` in `onResume()`, as before. Declare `android:configChanges="orientation|screenSize"` as before. Without it, the Activity is recreated and a new library instance takes over.
+Create the library in the Activity and call `loadMessage()` in `onResume()`, as before. Declare `android:configChanges="orientation|screenSize"` as before. Without it, the Activity is recreated and a new library instance takes over:
+
+- Didomi is a process-wide singleton, and so is the integration behind your libraries. Creating a second `SpConsentLib` (for example in another Activity) does **not** disable the first. Callbacks go to the library that acted last (created, or called any method); an older library takes over again by calling a method, typically `loadMessage()` in `onResume()`.
+- A library is released when its Activity is destroyed (see `dispose()`), which frees the Activity: its callbacks stop and the consent UI it displays is dismissed, as Didomi's WebView holds the old Activity. That UI is **not** reported to the old library (`onUIFinished` and `onSpFinished` are not called). The next `loadMessage()` of the new library shows the notice again, or the preferences again when they were displayed, and delivers the new view through `onUIReady`. A consent UI that is not delivered to any library is never reported with `onUIFinished` or `onSpFinished`.
+- Didomi's initialization may fail (network). The failure is reported once, and the **next `loadMessage()` or `loadPrivacyManager()` tries to initialize again**.
 
 ### Messages and platforms
 

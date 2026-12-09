@@ -23,12 +23,15 @@ interface SpClient {
     fun onSpFinished(sPConsents: SPConsents)
 
     /**
-     * This callback is invoked if no activity could open an intent with the given url.
+     * Invoked, on the main thread, when a link in the consent UI cannot be opened because no activity handles it: the
+     * navigation is dropped and nothing crashes. Needs Android 8.0 (API 26) or newer, below that it is never called.
      */
     fun onNoIntentActivitiesFound(url: String)
 
     /**
-     * This callback is invoked when the user becomes inactive in the rendering app.
+     * Invoked, on the main thread, once per displayed consent UI when the user left it untouched for
+     * `DidomiConfig.messageInactivityTimeoutMillis`. Opt-in: never called with the default of `0`. Touches, keys, scrolls
+     * and actions restart the countdown. The UI is not dismissed by the SDK.
      */
     fun onMessageInactivityTimeout() {}
 }
