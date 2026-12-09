@@ -16,6 +16,7 @@ import io.didomi.sdk.events.PreferencesClickPurposeAgreeEvent
 import io.didomi.sdk.events.PreferencesClickSaveChoicesEvent
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -128,6 +129,14 @@ class DidomiReportUserActionTest {
     fun `back does nothing but get swallowed when the message is not dismissible`() {
         assertNull(backPressAction(dismissMessageOnBackPress = false, preferencesDisplayed = false))
         assertNull(backPressAction(dismissMessageOnBackPress = false, preferencesDisplayed = true))
+    }
+
+    @Test
+    fun `back dismisses only when both the factory and the config allow it`() {
+        assertTrue(backDismissAllowed(fromFactory = true, fromConfig = true))
+        assertFalse(backDismissAllowed(fromFactory = false, fromConfig = true))
+        assertFalse(backDismissAllowed(fromFactory = true, fromConfig = false))
+        assertFalse(backDismissAllowed(fromFactory = false, fromConfig = false))
     }
 
     @Test

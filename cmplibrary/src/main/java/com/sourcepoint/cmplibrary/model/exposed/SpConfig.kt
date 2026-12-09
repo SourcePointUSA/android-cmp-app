@@ -13,6 +13,12 @@ data class SpConfig @JvmOverloads constructor(
     @JvmField val didomiConfig: DidomiConfig,
     @JvmField val messageTimeout: Long = DEFAULT_TIMEOUT,
     @JvmField val messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
+    /**
+     * Whether Back may dismiss the displayed consent UI (default `true`). Set from `config { dismissMessageOnBackPress = ... }`.
+     * Combined with the `dismissMessageOnBackPress` of `makeConsentLib` / `SpCmpBuilder`: Back dismisses only when
+     * both allow it. Has no effect on Android TV, where Didomi's screens handle Back.
+     */
+    @JvmField val dismissMessageOnBackPress: Boolean = true,
 )
 
 enum class MessageType {
