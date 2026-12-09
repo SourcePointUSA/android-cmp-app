@@ -27,6 +27,10 @@ android {
             )
         }
     }
+    sourceSets {
+        // The sample app's local Didomi configurations (didomi_config_gdpr.json, didomi_config_usnat.json), reused by the migration tests
+        getByName("androidTest").assets.srcDir("../samples/app/src/main/assets")
+    }
     testOptions {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
