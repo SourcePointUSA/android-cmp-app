@@ -9,6 +9,7 @@ import com.example.uitestutil.assertTrue
 import com.example.uitestutil.wr
 import com.sourcepoint.cmplibrary.exception.RenderingAppException
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiClientBinding
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
 import com.sourcepoint.cmplibrary.model.PMTab
 import com.sourcepoint.cmplibrary.model.exposed.MessageType
@@ -35,11 +36,12 @@ class SPConsentLibCoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().context
     private var consentLib: SpConsentLib? = null
 
-    private fun getConsentLib(): SpConsentLib = SpConsentLibMobileCore(
+    private fun getConsentLib(client: SpClient = spClient): SpConsentLib = SpConsentLibMobileCore(
         activity = null,
         context = context,
-        spClient = spClient,
-        didomiIntegration = DidomiIntegration(DidomiConfig(apiKey = "test-api-key"), spClient),
+        spClient = client,
+        didomiIntegration = DidomiIntegration.obtain(),
+        binding = DidomiClientBinding(DidomiConfig(apiKey = "test-api-key"), client),
     ).also { consentLib = it }
 
     @After
@@ -48,7 +50,7 @@ class SPConsentLibCoreTest {
     }
 
     @Test
-    fun loadMessageCallsOnErrorIfThereIsNoActivity() = runBlocking {
+    fun loadMessageCallsOnErrorIfThereIsNoActivity() = runBlocking<Unit> {
         getConsentLib().loadMessage()
         wr {
             verify(exactly = 0) { spClient.onUIReady(any()) }
@@ -59,7 +61,7 @@ class SPConsentLibCoreTest {
     }
 
     @Test
-    fun loadPrivacyManagerCallsOnErrorIfThereIsNoActivity() = runBlocking {
+    fun loadPrivacyManagerCallsOnErrorIfThereIsNoActivity() = runBlocking<Unit> {
         getConsentLib().loadPrivacyManager()
         wr {
             verify(exactly = 0) { spClient.onUIReady(any()) }
@@ -73,7 +75,7 @@ class SPConsentLibCoreTest {
     fun loadPrivacyManagerOpensDidomiPreferencesInTheActivity() {
         val (lib, didomi, activity) = consentLibWithMockedDidomi()
         lib.loadPrivacyManager()
-        verify(exactly = 1) { didomi.showPrivacyManager(activity) }
+        verify(exactly = 1) { didomi.showPrivacyManager(any(), activity) }
         recording.errors.isEmpty().assertTrue()
     }
 
@@ -88,12 +90,12 @@ class SPConsentLibCoreTest {
         lib.loadPrivacyManager("123", MessageType.OTT)
         lib.loadPrivacyManager("123", PMTab.FEATURES, MessageType.MOBILE)
         lib.loadPrivacyManager("123", PMTab.PURPOSES, false, MessageType.OTT)
-        verify(exactly = 6) { didomi.showPrivacyManager(activity) }
+        verify(exactly = 6) { didomi.showPrivacyManager(any(), activity) }
     }
 
     @Suppress("DEPRECATION")
     @Test
-    fun deprecatedLoadPrivacyManagerOverloadsCallOnErrorIfThereIsNoActivity() = runBlocking {
+    fun deprecatedLoadPrivacyManagerOverloadsCallOnErrorIfThereIsNoActivity() = runBlocking<Unit> {
         getConsentLib().loadPrivacyManager("123", PMTab.PURPOSES)
         wr {
             recording.errors.size.assertEquals(1)
@@ -109,12 +111,13 @@ class SPConsentLibCoreTest {
             context = context,
             spClient = spClient,
             didomiIntegration = didomi,
+            binding = DidomiClientBinding(DidomiConfig(apiKey = "test-api-key"), spClient),
         )
         return Triple(lib, didomi, activity)
     }
 
     @Test
-    fun rejectAllCallsOnErrorWhenDidomiIsNotReady() = runBlocking {
+    fun rejectAllCallsOnErrorWhenDidomiIsNotReady() = runBlocking<Unit> {
         getConsentLib().rejectAll()
         wr {
             recording.errors.size.assertEquals(1)
@@ -125,7 +128,7 @@ class SPConsentLibCoreTest {
     }
 
     @Test
-    fun customConsentGDPRCallsOnErrorWhenDidomiIsNotReady(): Unit = runBlocking {
+    fun customConsentGDPRCallsOnErrorWhenDidomiIsNotReady() = runBlocking<Unit> {
         var succeeded = false
         getConsentLib().customConsentGDPR(listOf("vendor"), listOf("purpose"), emptyList()) { succeeded = true }
         wr {
@@ -137,7 +140,7 @@ class SPConsentLibCoreTest {
     }
 
     @Test
-    fun deleteCustomConsentToCallsOnErrorWhenDidomiIsNotReady(): Unit = runBlocking {
+    fun deleteCustomConsentToCallsOnErrorWhenDidomiIsNotReady() = runBlocking<Unit> {
         var succeeded = false
         getConsentLib().deleteCustomConsentTo(listOf("vendor"), emptyList(), emptyList()) { succeeded = true }
         wr {
@@ -148,7 +151,49 @@ class SPConsentLibCoreTest {
     }
 
     @Test
-    fun clearLocalDataBeforeDidomiIsReadyReportsNothing() = runBlocking {
+    fun callsAfterDisposeCallOnErrorInsteadOfBeingSilent() = runBlocking<Unit> {
+        val lib = getConsentLib()
+        lib.dispose()
+        lib.rejectAll()
+        lib.dismissMessage()
+        wr {
+            recording.errors.size.assertEquals(2)
+            recording.errors.all { it.description.contains("disposed") }.assertTrue()
+        }
+    }
+
+    @Test
+    fun aSecondLibraryDoesNotDisableTheFirstOne() = runBlocking<Unit> {
+        val first = getConsentLib()
+        val secondRecording = RecordingSpClient()
+        val second = SpConsentLibMobileCore(
+            activity = null,
+            context = context,
+            spClient = secondRecording.client,
+            didomiIntegration = DidomiIntegration.obtain(),
+            binding = DidomiClientBinding(DidomiConfig(apiKey = "test-api-key"), secondRecording.client),
+        )
+        second.rejectAll()
+        wr { secondRecording.errors.size.assertEquals(1) }
+        recording.errors.size.assertEquals(0)
+
+        // The older library still works, and its answers go to its own client
+        first.rejectAll()
+        wr { recording.errors.size.assertEquals(1) }
+        secondRecording.errors.size.assertEquals(1)
+
+        // Disposing one does not touch the other
+        second.dispose()
+        first.rejectAll()
+        wr { recording.errors.size.assertEquals(2) }
+        recording.errors.all { it.description.contains("not ready") }.assertTrue()
+        second.rejectAll()
+        wr { secondRecording.errors.size.assertEquals(2) }
+        secondRecording.errors.last().description.contains("disposed").assertTrue()
+    }
+
+    @Test
+    fun clearLocalDataBeforeDidomiIsReadyReportsNothing() = runBlocking<Unit> {
         getConsentLib().clearLocalData()
         // Nothing is reported for it, give an error that would come late a chance to show up
         delay(1000)
