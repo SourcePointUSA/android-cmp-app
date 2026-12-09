@@ -13,6 +13,8 @@ android {
         minSdk = 23
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Didomi is a process-wide singleton: every test runs in a fresh process with clean app data
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
         consumerProguardFiles("consumer-rules.pro")
     }
 
@@ -25,6 +27,9 @@ android {
             )
         }
     }
+    testOptions {
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -36,6 +41,8 @@ android {
 
 dependencies {
     implementation(project(":cmplibrary"))
+    androidTestImplementation("androidx.activity:activity:1.9.3")
+    androidTestImplementation("androidx.fragment:fragment:1.8.5")
     implementation("com.sourcepoint:core:0.1.17")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

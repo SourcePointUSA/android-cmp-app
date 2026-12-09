@@ -3,19 +3,23 @@ package com.sourcepoint.app.v6
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.preference.PreferenceManager
 import android.util.Log
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.sourcepoint.app.v6.core.DataProvider
+import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.app.v6.databinding.ActivityMainV7Binding
 import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
-import com.sourcepoint.cmplibrary.data.network.util.CampaignType
 import com.sourcepoint.cmplibrary.model.ConsentAction
-import com.sourcepoint.cmplibrary.model.PMTab
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import org.json.JSONObject
 import org.koin.android.ext.android.inject
@@ -27,6 +31,7 @@ class MainActivityKotlin : AppCompatActivity() {
         private const val TAG = "**MainActivity"
         const val CLIENT_PREF_KEY = "client_pref_key"
         const val CLIENT_PREF_VAL = "client_pref_val"
+        private const val RESTART_DELAY_MILLIS = 300L
     }
 
     private lateinit var binding: ActivityMainV7Binding
@@ -36,10 +41,15 @@ class MainActivityKotlin : AppCompatActivity() {
     private val cManager: ConnectionManager by inject()
     private val injectedDismissMessageOnBackPress: Boolean by inject(named("dismissMessageOnBackPress"))
 
+    // Set by the launching intent, read before the first access of spConsentLib: Didomi cannot switch regulation in-process
+    private val launchedRegulation by lazy(LazyThreadSafetyMode.NONE) { Regulation.fromIntent(intent) }
+
+    private val regulation by lazy(LazyThreadSafetyMode.NONE) { launchedRegulation ?: dataProvider.regulation }
+
     private val spConsentLib by spConsentLibLazy {
         activity = this@MainActivityKotlin
         spClient = LocalClient()
-        spConfig = dataProvider.spConfig
+        spConfig = launchedRegulation?.spConfig() ?: dataProvider.spConfig
         connectionManager = cManager
         dismissMessageOnBackPress = injectedDismissMessageOnBackPress // true by default
 //        config {
@@ -75,12 +85,13 @@ class MainActivityKotlin : AppCompatActivity() {
 
         binding = ActivityMainV7Binding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.rejectAllGdprButton.setOnClickListener { spConsentLib.rejectAll(CampaignType.GDPR) }
-        binding.reviewConsentsGdpr.setOnClickListener { selectGDPRPM(dataProvider) }
-        binding.reviewConsentsCcpa.setOnClickListener { selectCCPAPM(dataProvider) }
-        binding.reviewConsentsUsnat.setOnClickListener { selectUSNATPM(dataProvider) }
-        binding.reviewConsentsGlobalcmp.setOnClickListener { selectGLOBALCMPPM(dataProvider) }
-        binding.reviewConsentsPreferences.setOnClickListener { selectPREFERENCES(dataProvider) }
+        binding.rejectAllGdprButton.setOnClickListener { spConsentLib.rejectAll() }
+        binding.reviewConsentsGdpr.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsCcpa.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsUsnat.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsGlobalcmp.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        binding.reviewConsentsPreferences.setOnClickListener { spConsentLib.loadPrivacyManager() }
+        setUpRegulationViews()
         binding.clearAll.setOnClickListener { spConsentLib.clearLocalData() }
         binding.authIdActivity.setOnClickListener { _: View? ->
             startActivity(Intent(this, MainActivityAuthId::class.java))
@@ -109,6 +120,37 @@ class MainActivityKotlin : AppCompatActivity() {
         binding.refreshBtn.setOnClickListener { executeCmpLib() }
         binding.addOldConsent.setOnClickListener { addOldV6Consent() }
         onBackPressedDispatcher.addCallback(this, onBackPressedCallback)
+    }
+
+    private fun setUpRegulationViews() {
+        // Only the review button of the active regulation is meaningful; ccpa, globalcmp and preferences have no Didomi config
+        binding.reviewConsentsGdpr.visibility = visibleWhen(regulation == Regulation.GDPR)
+        binding.reviewConsentsCcpa.visibility = View.GONE
+        binding.reviewConsentsUsnat.visibility = visibleWhen(regulation == Regulation.USNAT)
+        binding.reviewConsentsGlobalcmp.visibility = View.GONE
+        binding.reviewConsentsPreferences.visibility = View.GONE
+
+        binding.regulationSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Regulation.values().map { it.name })
+        binding.regulationSpinner.setSelection(regulation.ordinal)
+        binding.regulationSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = Regulation.values()[position]
+                if (selected != regulation) restartWith(selected)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    private fun visibleWhen(condition: Boolean) = if (condition) View.VISIBLE else View.GONE
+
+    private fun restartWith(selected: Regulation) {
+        val restart = Intent(this, MainActivityKotlin::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(Regulation.EXTRA, selected.name)
+        startActivity(restart)
+        // The new activity must start in a fresh process
+        Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, RESTART_DELAY_MILLIS)
     }
 
     override fun onResume() {
@@ -202,101 +244,6 @@ class MainActivityKotlin : AppCompatActivity() {
             check { it.second as? Int }?.let { v -> spEditor.putInt(it.first, v) }
         }
         spEditor.apply()
-    }
-
-    private fun selectGDPRPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.gdprPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.GDPR,
-                    useGroupPmIfAvailable = dataProvider.useGdprGroupPmIfAvailable,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.gdprPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.GDPR,
-                    useGroupPmIfAvailable = dataProvider.useGdprGroupPmIfAvailable
-                )
-            }
-    }
-
-    private fun selectCCPAPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.ccpaPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.CCPA,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.ccpaPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.CCPA
-                )
-            }
-    }
-
-    private fun selectUSNATPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.usnatPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.USNAT,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.usnatPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.USNAT
-                )
-            }
-    }
-
-    private fun selectGLOBALCMPPM(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.globalcmpPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.GLOBALCMP,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.globalcmpPmId,
-                    pmTab = PMTab.PURPOSES,
-                    campaignType = CampaignType.GLOBALCMP
-                )
-            }
-    }
-
-    private fun selectPREFERENCES(dataProvider: DataProvider){
-        dataProvider.messageType
-            ?.let {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.preferencesCenterId,
-                    campaignType = CampaignType.PREFERENCES,
-                    messageType = it
-                )
-            }
-            ?: run {
-                spConsentLib.loadPrivacyManager(
-                    pmId = dataProvider.preferencesCenterId,
-                    campaignType = CampaignType.PREFERENCES
-                )
-            }
     }
 }
 
