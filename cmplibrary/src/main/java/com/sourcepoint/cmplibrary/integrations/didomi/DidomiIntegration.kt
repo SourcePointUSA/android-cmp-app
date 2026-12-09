@@ -67,6 +67,13 @@ class DidomiIntegration private constructor() : ResettableConsent {
     private val consentMapper = DidomiConsentMapper(consentSource)
     private val eventAdapter = DidomiEventAdapter()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val scheduler = object : TimerScheduler {
+        override fun postDelayed(delayMillis: Long, task: Runnable) {
+            mainHandler.postDelayed(task, delayMillis)
+        }
+
+        override fun remove(task: Runnable) = mainHandler.removeCallbacks(task)
+    }
     private val consentActions = DidomiConsentActions(
         didomi = RealDidomiGateway(didomi) { isReady },
         // Like consent changed events, not reported while a load is deciding: that load reports the result itself
@@ -85,6 +92,9 @@ class DidomiIntegration private constructor() : ResettableConsent {
     private val session = ConsentUiSession<View, DidomiClientBinding>()
     private var unregisterBack: (() -> Unit)? = null
     private var requestedUi = UiKind.NOTICE
+
+    // Opt-in (DidomiConfig.messageInactivityTimeoutMillis): of the displayed UI only
+    private var inactivity: InactivityWatch? = null
 
     // Holds onSpFinished until Didomi reported that it saved the choice the user made
     private val savedConsent = SavedConsentGate()
@@ -283,6 +293,8 @@ class DidomiIntegration private constructor() : ResettableConsent {
 
     /** @return a message for each Didomi call that failed, nothing is reported here. */
     private fun dismissUi(): List<String> {
+        // On its way out: the user can no longer be inactive on it
+        inactivity?.stop()
         // The notice's WebView can be on screen before Didomi reports it as visible, so don't gate on the visibility flags
         return listOfNotNull(
             runCatching { didomi.hidePreferences() }.exceptionOrNull()
@@ -399,6 +411,7 @@ class DidomiIntegration private constructor() : ResettableConsent {
             onMain {
                 val owner = session.owner
                 if (session.delivered != null) actionReported = true
+                inactivity?.interaction()
                 reportUserAction(
                     type = type,
                     view = session.delivered,
@@ -450,13 +463,18 @@ class DidomiIntegration private constructor() : ResettableConsent {
         savedConsent.uiShown()
         mainHandler.removeCallbacks(savedConsentTimeout)
         view.handleBackPress()
+        view.reportClientCallbacks()
         owner.spClient.onUIReady(view)
+        startInactivityWatch(view, owner)
         view.post { view.requestFocus() }
     }
 
     /** Only for a view that was delivered to a client, and to that client: Didomi may finish a UI that was dismissed meanwhile. */
     private fun consentUiFinished(view: View) {
+        // The watch belongs to the displayed UI: the end of one already on its way out must not stop the next one's
+        val wasDisplayed = session.delivered === view
         val owner = session.finish(view)
+        if (wasDisplayed) inactivity?.stop()
         if (owner == null) {
             // Didomi hands the view over once finished: nobody else is going to clean it up
             cleanUpView(view)
@@ -550,6 +568,7 @@ class DidomiIntegration private constructor() : ResettableConsent {
     private fun View.handleBackPress() {
         isFocusableInTouchMode = true
         setOnKeyListener { _, keyCode, event ->
+            inactivity?.interaction()
             if (keyCode != KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
             if (event.action == KeyEvent.ACTION_DOWN) onBackPressed()
             true
@@ -557,6 +576,32 @@ class DidomiIntegration private constructor() : ResettableConsent {
         dropBackHandling()
         val activity = uiActivity?.get() ?: return
         unregisterBack = registerBackHandler(activity) { onBackPressed() }
+    }
+
+    /**
+     * What the client hears about the displayed [View] that Didomi does not tell: a link that no app can open
+     * ([SpClient.onNoIntentActivitiesFound], needs API 26), reported to the client the view was delivered to.
+     */
+    private fun View.reportClientCallbacks() {
+        val view = this
+        reportUnopenableLinks(view) { url ->
+            // Didomi's client runs on the main thread, as does everything here
+            val owner = session.ownerOf(view)?.takeUnless { it.isReleased }
+            if (owner != null) owner.spClient.onNoIntentActivitiesFound(url) else Log.w(TAG, "No app can open $url")
+        }
+    }
+
+    private fun startInactivityWatch(view: View, owner: DidomiClientBinding) {
+        inactivity?.stop()
+        val watch = InactivityWatch(owner.config.messageInactivityTimeoutMillis, scheduler) {
+            // Once per displayed UI: only for the view still displayed to its client
+            if (session.delivered !== view) return@InactivityWatch
+            session.owner?.takeUnless { it.isReleased }?.spClient?.onMessageInactivityTimeout()
+        }
+        inactivity = watch
+        if (!watch.enabled) return
+        watchInteraction(view) { watch.interaction() }
+        watch.start()
     }
 
     // The Activity the displayed UI was asked for
@@ -572,6 +617,7 @@ class DidomiIntegration private constructor() : ResettableConsent {
         val owner = session.owner ?: return
         val preferencesDisplayed = runCatching { didomi.isPreferencesVisible() }.getOrDefault(false)
         val type = backPressAction(owner.dismissMessageOnBackPress, preferencesDisplayed) ?: return
+        inactivity?.interaction()
         actionReported = true
         reportUserAction(
             type = type,
