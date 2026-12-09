@@ -83,7 +83,6 @@ class MainActivity : AppCompatActivity() {
             override fun onConsentReady(consent: SPConsents) { /* consent changed */ }
             override fun onSpFinished(sPConsents: SPConsents) { /* flow finished */ }
             override fun onError(error: Throwable) { error.printStackTrace() }
-            override fun onNoIntentActivitiesFound(url: String) {}
         }
         config {
             addDidomiConfig(apiKey = "<didomi-api-key>", noticeId = "<didomi-notice-id>") // noticeId is optional
@@ -150,10 +149,10 @@ sequenceDiagram
 | `onUIFinished(view)` | The UI is done. Remove the view with `removeView(view)` and do not use it for anything else. |
 | `onSpFinished(consents)` | The flow finished. After a user choice it waits (at most 2 seconds) until Didomi saved it, so the consent and the IAB strings are the saved ones. |
 | `onError(error)` | The SDK or Didomi failed. See [Error handling](#error-handling). |
-| `onNoIntentActivitiesFound(url)` | A link in the notice could not be opened because no app handles it; the SDK drops the navigation instead of crashing. Android 8.0 (API 26) or newer, never called below or on a TV. |
-| `onMessageInactivityTimeout()` | Opt-in, see [Timeouts](#timeouts). Never called on a TV. Has a default empty implementation. |
+| `onNoIntentActivitiesFound(url)` | Optional. A link in the notice could not be opened because no app handles it; the SDK drops the navigation instead of crashing. Android 8.0 (API 26) or newer, never called below or on a TV. Has a default empty implementation. |
+| `onMessageInactivityTimeout()` | Optional. Opt-in, see [Timeouts](#timeouts). Never called on a TV. Has a default empty implementation. |
 
-`onNoIntentActivitiesFound` has no default implementation: your `SpClient` must implement it, even with an empty body. The order of `onAction` against `onConsentReady` is not guaranteed. Edge cases of each callback are in [MIGRATION.md](MIGRATION.md#spclient).
+`onNoIntentActivitiesFound` and `onMessageInactivityTimeout` have default empty implementations, in Kotlin and in Java: implement them only if you need them. The order of `onAction` against `onConsentReady` is not guaranteed. Edge cases of each callback are in [MIGRATION.md](MIGRATION.md#spclient).
 
 ## Threading
 
@@ -179,7 +178,7 @@ Details: [Rotation and lifecycle](MIGRATION.md#rotation-and-lifecycle) and [Back
 | `addDidomiConfig(DidomiConfig)` or `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis, tvNoticeId, androidTvEnabled, sdkPath)` | none, required | Everything the SDK needs comes from here. |
 | `messLanguage` / `addMessageLanguage(...)` | `MessageLanguage.BROWSER_DEFAULT` | See [Language](#language). |
 | `messageTimeout` / `addMessageTimeout(...)` | 5000 ms | See [Timeouts](#timeouts). |
-| `dismissMessageOnBackPress` / `dismissMessageOnBackPress(...)` | `true` | Has no effect on this builder. Set it on the `spConsentLibLazy { }` block or on `makeConsentLib(...)`. |
+| `dismissMessageOnBackPress` / `dismissMessageOnBackPress(...)` | `true` | Back dismisses the consent UI only when this and the `spConsentLibLazy { }` / `makeConsentLib(...)` option below are both `true`: `false` from either one keeps the UI on screen. Stored in `SpConfig.dismissMessageOnBackPress`. |
 
 `DidomiConfig`:
 
@@ -203,7 +202,7 @@ Invalid values throw an `IllegalArgumentException` when the object is created, o
 | `activity` | required | A `FragmentActivity`. |
 | `spClient` | required | Your `SpClient`. |
 | `spConfig` or `config { }` | required | |
-| `dismissMessageOnBackPress` | `true` | See [the Back button](#lifecycle-rotation-and-the-back-button). |
+| `dismissMessageOnBackPress` | `true` | See [the Back button](#lifecycle-rotation-and-the-back-button). Combined with the `SpConfig` option of the same name: Back dismisses only when both are `true`. |
 | `hideAppsViewsFromAccessibilityWhileMessageIsDisplayed` | `false` | See [Accessibility](#accessibility). |
 | `connectionManager` | checks the device network | Used to report offline failures as `NoInternetConnectionException`. |
 | `authId` (`SpCmpBuilder` property) | `null` | Has no effect. Pass `authId` to `loadMessage` instead. |
@@ -397,15 +396,15 @@ Both extend `ConsentLibExceptionK` (`com.sourcepoint.cmplibrary.exception`). The
 | `loadPrivacyManager()` | Works. |
 | `loadPrivacyManager(pmId, ...)` (6 overloads) | Deprecated, arguments ignored. |
 | `rejectAll()`, `customConsentGDPR(...)`, `deleteCustomConsentTo(...)`, `clearLocalData()`, `dismissMessage()`, `showView`, `removeView`, `dispose()` | Works. |
-| `dismissMessageOnBackPress`, `hideAppsViewsFromAccessibilityWhileMessageIsDisplayed` (properties) | Works. |
+| `dismissMessageOnBackPress` (`SpCmpBuilder`, `makeConsentLib`, `config { }`), `hideAppsViewsFromAccessibilityWhileMessageIsDisplayed` | Works. |
 | `cleanUserDataOnError` | Works. |
 | `handleOnBackPress(...)` (2 overloads) | Deprecated, no effect. |
 | `SpClient.onUIReady`, `onUIFinished`, `onConsentReady`, `onSpFinished`, `onError` | Works. |
 | `SpClient.onAction` | Works, approximate; the returned action is ignored. |
-| `SpClient.onNoIntentActivitiesFound` | Works on API 26+. |
+| `SpClient.onNoIntentActivitiesFound` | Works on API 26+. Optional (default empty implementation). |
 | `SpClient.onMessageInactivityTimeout` | Works, opt-in. |
 | `UnitySpClient` | Kept for Unity bindings; the SDK does not call its extra `String` callbacks. |
-| `SpConfigDataBuilder.dismissMessageOnBackPress`, `SpCmpBuilder.authId` | No effect (see [Configuration](#configuration)). |
+| `SpCmpBuilder.authId` | No effect (see [Configuration](#configuration)). |
 | `userConsents()`, `clearAllData()` (`SpUtils` in Java), `WebView.preloadConsent(...)`, `setAuthId(authId, webView)` | `userConsents` and `clearAllData` work. `preloadConsent` has nothing to inject. `setAuthId` only sets a cookie in a WebView you own. |
 | `userConsents(context)`, `clearAllData(context)` | Deprecated. |
 
@@ -471,7 +470,6 @@ public class MainActivity extends AppCompatActivity {
         @Override public void onConsentReady(@NotNull SPConsents consent) { }
         @Override public void onSpFinished(@NotNull SPConsents sPConsents) { }
         @Override public void onError(@NotNull Throwable error) { error.printStackTrace(); }
-        @Override public void onNoIntentActivitiesFound(@NotNull String url) { }
     }
 }
 ```
