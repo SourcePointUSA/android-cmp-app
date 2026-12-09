@@ -25,8 +25,10 @@ interface SpClient {
     /**
      * Invoked, on the main thread, when a link in the consent UI cannot be opened because no activity handles it: the
      * navigation is dropped and nothing crashes. Needs Android 8.0 (API 26) or newer, below that it is never called.
+     * Optional: the default does nothing. Kotlin and Java implementers may omit it (the module is compiled with
+     * `-Xjvm-default=all-compatibility`, so the interface has a real default method).
      */
-    fun onNoIntentActivitiesFound(url: String)
+    fun onNoIntentActivitiesFound(url: String) {}
 
     /**
      * Invoked, on the main thread, once per displayed consent UI when the user left it untouched for

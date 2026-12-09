@@ -11,9 +11,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sourcepoint.cmplibrary.creation.config
 import com.sourcepoint.cmplibrary.creation.makeConsentLib
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
+import com.sourcepoint.cmplibrary.model.ConsentAction
+import com.sourcepoint.cmplibrary.model.exposed.ActionType
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +39,8 @@ class ClientCallbacksTest {
     private val inactivity = AtomicInteger()
     private val noIntentUrls = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val noIntent = CountDownLatch(1)
+    private val uiFinished = CountDownLatch(1)
+    private val actions = java.util.concurrent.CopyOnWriteArrayList<ActionType>()
     private val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
 
     private val client: SpClient = mockk<SpClient>(relaxed = true).also {
@@ -51,11 +56,19 @@ class ClientCallbacksTest {
             noIntentUrls += firstArg<String>()
             noIntent.countDown()
         }
+        every { it.onAction(any(), any()) } answers {
+            actions += secondArg<ConsentAction>().actionType
+            secondArg<ConsentAction>()
+        }
+        every { it.onUIFinished(any()) } answers {
+            (firstArg<View>().parent as? ViewGroup)?.removeView(firstArg<View>())
+            uiFinished.countDown()
+        }
         every { it.onError(any()) } answers { errors += firstArg<Throwable>() }
         every { it.onSpFinished(any<SPConsents>()) } returns Unit
     }
 
-    private fun showNotice(timeoutMillis: Long, body: (ActivityScenario<NoticeTestActivity>) -> Unit) {
+    private fun showNotice(timeoutMillis: Long, dismissOnBack: Boolean = true, body: (ActivityScenario<NoticeTestActivity>) -> Unit) {
         ActivityScenario.launch(NoticeTestActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val spConfig = config {
@@ -69,6 +82,7 @@ class ClientCallbacksTest {
                             messageInactivityTimeoutMillis = timeoutMillis,
                         )
                     )
+                    dismissMessageOnBackPress = dismissOnBack
                 }
                 makeConsentLib(spConfig, activity, client).loadMessage()
             }
@@ -120,5 +134,27 @@ class ClientCallbacksTest {
         }
         assertTrue("onNoIntentActivitiesFound was not called. Errors: $errors", noIntent.await(15, TimeUnit.SECONDS))
         assertEquals(listOf("sp-test-no-handler://open?x=1"), noIntentUrls.toList())
+    }
+
+    private fun pressBack(scenario: ActivityScenario<NoticeTestActivity>) = scenario.onActivity {
+        it.onBackPressedDispatcher.onBackPressed()
+    }
+
+    @Test
+    fun backDismissesTheNoticeWithoutConsentByDefault() = showNotice(timeoutMillis = 0) { scenario ->
+        Thread.sleep(3000)
+        pressBack(scenario)
+        assertTrue("onUIFinished was not called. Errors: $errors", uiFinished.await(15, TimeUnit.SECONDS))
+        assertEquals(listOf(ActionType.MSG_CANCEL), actions.toList())
+        verify(exactly = 0) { client.onConsentReady(any()) }
+    }
+
+    @Test
+    fun backIsSwallowedWhenTheConfigDoesNotAllowDismissing() = showNotice(timeoutMillis = 0, dismissOnBack = false) { scenario ->
+        Thread.sleep(3000)
+        pressBack(scenario)
+        assertTrue("the notice must stay", !uiFinished.await(3, TimeUnit.SECONDS))
+        assertEquals(emptyList<ActionType>(), actions.toList())
+        scenario.onActivity { assertTrue("the Activity must not finish", !it.isFinishing) }
     }
 }

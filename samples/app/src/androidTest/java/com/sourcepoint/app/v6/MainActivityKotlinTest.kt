@@ -35,6 +35,7 @@ import com.sourcepoint.app.v6.TestUseCase.Companion.tapToDisableSomeConsent
 import com.sourcepoint.app.v6.TestUseCase.Companion.tapToEnableSomeOption
 import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.cmplibrary.SpClient
+import com.sourcepoint.cmplibrary.model.exposed.ActionType
 import io.mockk.clearMocks
 import io.mockk.mockk
 import io.mockk.verify
@@ -479,6 +480,26 @@ class MainActivityKotlinTest {
         checkWebViewDisplayedGDPRFirstLayerMessage()
         verify(exactly = 0) { spClient.onUIFinished(any()) }
         verify(exactly = 0) { spClient.onAction(any(), any()) }
+    }
+
+    @Test
+    fun dismissOnBackPress_when_set_to_true_dismisses_the_message_without_consent() = runBlocking {
+        val spClient = mockk<SpClient>(relaxed = true)
+        loadKoinModules(
+            mockModule(
+                regulation = Regulation.GDPR,
+                spClientObserver = listOf(spClient),
+                dismissMessageOnBackPress = true
+            )
+        )
+        scenario = launchActivity()
+
+        wr { verify { spClient.onUIReady(any()) } }
+        wr { checkWebViewDisplayedGDPRFirstLayerMessage() }
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+        wr { verify { spClient.onUIFinished(any()) } }
+        verify { spClient.onAction(any(), match { it.actionType == ActionType.MSG_CANCEL }) }
+        verify(exactly = 0) { spClient.onConsentReady(any()) }
     }
 
     @Test

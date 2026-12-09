@@ -11,6 +11,12 @@ class SpConfigDataBuilder {
     var messageTimeout: Long = 5000
     var didomiConfig: DidomiConfig? = null
 
+    /**
+     * Whether the Back key may dismiss the displayed consent UI. Default `true`: Back on the notice (and on preferences)
+     * dismisses it without consent, reporting `onAction` (`MSG_CANCEL` / `PM_DISMISS`), then `onUIFinished` and
+     * `onSpFinished`. With `false` Back is swallowed and the UI stays. Back dismisses only if the `dismissMessageOnBackPress`
+     * of `makeConsentLib` / `SpCmpBuilder` also allows it. No effect on Android TV (Didomi handles Back there).
+     */
     var dismissMessageOnBackPress: Boolean = true
 
     fun addMessageLanguage(messLanguage: MessageLanguage) = apply {
@@ -59,6 +65,7 @@ class SpConfigDataBuilder {
             didomiConfig = didomiConfig,
             messageTimeout = messageTimeout,
             messageLanguage = messLanguage,
+            dismissMessageOnBackPress = dismissMessageOnBackPress,
         )
     }
 }

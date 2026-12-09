@@ -117,11 +117,6 @@ public class MainActivityJava extends AppCompatActivity {
         }
 
         @Override
-        public void onNoIntentActivitiesFound(@NotNull String url) {
-
-        }
-
-        @Override
         public void onMessageInactivityTimeout() {}
     }
 }
