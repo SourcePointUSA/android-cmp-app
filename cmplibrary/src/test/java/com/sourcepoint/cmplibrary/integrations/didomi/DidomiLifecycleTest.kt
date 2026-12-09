@@ -185,6 +185,17 @@ class DidomiLifecycleTest {
         assertNull(arbiter.begin(RequestKind.PRIVACY_MANAGER, owner))
     }
 
+    @Test
+    fun `the arbiter knows who the request in flight belongs to`() {
+        val arbiter = RequestArbiter<Owner>()
+        val owner = Owner("a")
+        assertNull(arbiter.owner)
+        arbiter.begin(RequestKind.LOAD_MESSAGE, owner)
+        assertSame(owner, arbiter.owner)
+        arbiter.end()
+        assertNull(arbiter.owner)
+    }
+
     // 6. cleanUserDataOnError must not wipe a valid consent for a network problem
 
     @Test

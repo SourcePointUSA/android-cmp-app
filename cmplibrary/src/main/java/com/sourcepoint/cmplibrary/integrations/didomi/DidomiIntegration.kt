@@ -100,6 +100,12 @@ class DidomiIntegration private constructor() : ResettableConsent {
     private val savedConsent = SavedConsentGate()
     private val savedConsentTimeout = Runnable { savedConsent.release() }
 
+    // Android TV: Didomi shows its own native screens, no View is handed out (see DidomiTelevision.kt)
+    private var television = false
+    private var tvUiShown = false
+    private var tvOwner: DidomiClientBinding? = null
+    private val tvFinishCheck = Runnable { checkTvConsentUiFinished() }
+
     // Of the displayed UI: whether an action was reported, and the user's choice when it was displayed
     private var actionReported = false
     private var choiceAtUiReady: String? = null
@@ -167,17 +173,9 @@ class DidomiIntegration private constructor() : ResettableConsent {
 
     private fun initializeDidomi(application: Application, binding: DidomiClientBinding) {
         val config = binding.config
-        val params = DidomiInitializeParameters(
-            apiKey = config.apiKey,
-            noticeId = config.noticeId,
-            languageCode = binding.languageCode,
-            localConfigurationPath = config.localConfigurationPath,
-            remoteConfigurationUrl = config.remoteConfigurationUrl,
-            disableDidomiRemoteConfig = config.disableDidomiRemoteConfig,
-            handleConsentUIAutomatically = false // Manual UI mode
-        )
+        television = isTelevision(application)
+        val params = didomiInitializeParameters(config, binding.languageCode, television)
         initParams = params
-        appliedLanguage = binding.languageCode
 
         // Listener first, so that no event emitted during initialization is missed
         didomi.addEventListener(eventAdapter)
@@ -185,6 +183,7 @@ class DidomiIntegration private constructor() : ResettableConsent {
         // Initializing again would reset an already ready Didomi (e.g. when the Activity is recreated)
         if (!didomi.isReady) {
             didomi.initialize(application, params)
+            appliedLanguage = binding.languageCode
         } else {
             // Initialization parameters do not apply to a Didomi that is already ready
             updateLanguage(binding.languageCode)
@@ -222,6 +221,11 @@ class DidomiIntegration private constructor() : ResettableConsent {
         if (arbiterOwner === binding) {
             arbiterOwner = null
             invalidateLoad()
+        }
+        if (tvOwner === binding) {
+            // Didomi's TV screens are not tied to the Activity, but their flow is: it ends with its owner
+            resetTvFlow()
+            dismissUi().forEach { Log.w(TAG, it) }
         }
         session.discardOwnedBy(binding)?.let { view ->
             savedConsent.cancel()
@@ -377,6 +381,7 @@ class DidomiIntegration private constructor() : ResettableConsent {
                 dismissUi().forEach { Log.w(TAG, it) }
             }
             consentWasReset = true
+            resetTvFlow()
             savedConsent.cancel()
             // Their change is wiped with the rest, there is no consent to report for it
             pendingCustomConsents.drain().forEach { reportError("Consent was cleared before the custom consent change was reported", cleanData = false) }
@@ -407,6 +412,18 @@ class DidomiIntegration private constructor() : ResettableConsent {
 
         eventAdapter.onConsentUIFinished = { view -> onMain { consentUiFinished(view) } }
 
+        eventAdapter.onNativeUiShown = { onMain { onTvUiShown() } }
+
+        // The notice hides before the preferences show when the user opens them: wait for things to settle
+        eventAdapter.onNativeUiHidden = {
+            onMain {
+                if (television && tvUiShown) {
+                    mainHandler.removeCallbacks(tvFinishCheck)
+                    mainHandler.postDelayed(tvFinishCheck, TV_UI_SETTLE_MILLIS)
+                }
+            }
+        }
+
         eventAdapter.onAction = { type ->
             onMain {
                 val owner = session.owner
@@ -430,8 +447,10 @@ class DidomiIntegration private constructor() : ResettableConsent {
             onMain {
                 if (isReady && !consentWasReset) {
                     savedConsent.consentSaved()
-                    routeConsentChange(isDecidingMessage, session.delivered != null, pendingCustomConsents, getUserConsents()) {
-                        client?.spClient?.onConsentReady(it)
+                    routeConsentChange(isDecidingMessage, session.delivered != null || tvUiShown, pendingCustomConsents, getUserConsents()) {
+                        // On a TV the flow's owner hears it, whatever binding acted last
+                        val target = if (tvUiShown) tvOwner?.takeUnless { o -> o.isReleased } else client
+                        target?.spClient?.onConsentReady(it)
                     }
                 }
             }
@@ -440,6 +459,48 @@ class DidomiIntegration private constructor() : ResettableConsent {
         eventAdapter.onLanguageUpdateDone = { onMain { languageUpdateDone() } }
 
         eventAdapter.onError = { type, message -> onMain { didomiError(type, message) } }
+    }
+
+    /**
+     * Didomi showed its own TV notice or preferences. They belong to the client whose request brought them up, else to
+     * the one they already belonged to (the preferences the user opens from the notice), else to the one that acted last.
+     */
+    private fun onTvUiShown() {
+        if (!television) return
+        mainHandler.removeCallbacks(tvFinishCheck)
+        val owner = (arbiter.owner ?: tvOwner ?: client)?.takeUnless { it.isReleased }
+        if (owner == null) {
+            // Nobody to report to: nobody is going to dismiss it either
+            resetTvFlow()
+            dismissUi().forEach { Log.w(TAG, it) }
+            return
+        }
+        cancelTimeout()
+        arbiter.end()
+        tvOwner = owner
+        tvUiShown = true
+    }
+
+    /**
+     * Android TV: the counterpart of Didomi's UI finished event, which a native UI does not emit. Reports to the binding
+     * that owns the TV flow, whatever binding acted last.
+     */
+    private fun checkTvConsentUiFinished() {
+        if (!television) return
+        val noticeVisible = runCatching { didomi.isNoticeVisible() }.getOrDefault(false)
+        val preferencesVisible = runCatching { didomi.isPreferencesVisible() }.getOrDefault(false)
+        if (!tvConsentUiFinished(tvUiShown, noticeVisible, preferencesVisible)) return
+        val owner = tvOwner
+        resetTvFlow()
+        if (consentWasReset || owner == null || owner.isReleased) return
+        owner.spClient.onSpFinished(getUserConsents())
+    }
+
+    /** The TV flow is over, or its owner is gone: nothing of it may be reported afterwards. */
+    private fun resetTvFlow() {
+        mainHandler.removeCallbacks(tvFinishCheck)
+        tvUiShown = false
+        tvOwner = null
     }
 
     /**
@@ -678,6 +739,10 @@ class DidomiIntegration private constructor() : ResettableConsent {
             if (interrupted == UiKind.PREFERENCES) return showPreferences(load)
             // Consent already collected, no UI to show
             finishLoad()
+            arbiter.end()
+            // Android TV: a load that comes in while a TV flow is pending (the host resumed when Didomi's TV activity closed)
+            // is not a second flow: the consent change was delivered and the settle delivers onSpFinished
+            if (tvDefersAlreadyCollectedCallbacks(television, tvUiShown)) return
             val consents = getUserConsents()
             load.binding.spClient.onConsentReady(consents)
             load.binding.spClient.onSpFinished(consents)
@@ -768,6 +833,9 @@ class DidomiIntegration private constructor() : ResettableConsent {
 
         // Didomi reports the save right after the choice: this only keeps onSpFinished from waiting for good
         private const val SAVED_CONSENT_TIMEOUT_MILLIS = 2000L
+
+        // Android TV: the notice hides before the preferences show when the user opens them
+        private const val TV_UI_SETTLE_MILLIS = 500L
         private const val TAG = "DidomiIntegration"
         private val INITIALIZATION_ERRORS = setOf(
             ErrorType.NULL_PROPERTY,

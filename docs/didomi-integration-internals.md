@@ -13,7 +13,7 @@ The SDK is an adapter: Sourcepoint's public API (`SpConsentLib`, `SpClient`, `SP
 | Orchestrator | `DidomiIntegration` | Owns the Didomi lifecycle: initialization with `handleConsentUIAutomatically = false`, `loadMessage`, `loadPrivacyManager`, `rejectAll`, custom consent, `clearLocalData`, language, timeouts, error reporting. One per process (`DidomiIntegration.obtain()`), shared by every `SpConsentLib`; see [Lifecycle](#lifecycle). |
 | Client binding | `DidomiClientBinding` | What one `SpConsentLib` brings to the integration: its `SpClient`, config, language, timeout, back press flag, `cleanUserDataOnError` and a `DisposeGuard`. Created by `makeConsentLib` / `spConsentLibLazy`. |
 | Lifecycle helpers | `DidomiLifecycle.kt` (`ActiveClient`, `ConsentUiSession`, `RequestArbiter`, `SavedConsentGate`, `DisposeGuard`, `cleansUserDataOnError`) | Pure bookkeeping behind the lifecycle rules below, so they are tested on the JVM without Didomi. |
-| Config | `DidomiConfig` | Validated client configuration (`apiKey`, `noticeId`, `languageCode`, `localConfigurationPath`, `remoteConfigurationUrl`, `disableDidomiRemoteConfig`). |
+| Config | `DidomiConfig` | Validated client configuration (`apiKey`, `noticeId`, `languageCode`, `localConfigurationPath`, `remoteConfigurationUrl`, `disableDidomiRemoteConfig`, `tvNoticeId`, `androidTvEnabled`, `sdkPath`, `messageInactivityTimeoutMillis`). |
 | Source | `DidomiConsentSource` | The only class of the mapping that touches Didomi. Reads Didomi's state into a snapshot. Implements `DidomiSnapshotProvider`. |
 | Snapshot | `DidomiConsentSnapshot` (`DidomiVendor`, `DidomiPurpose`, `DidomiNamespaces`) | Plain data copy of Didomi's state, so the mapper is testable on the JVM. |
 | Mapper | `DidomiConsentMapper` | Builds `SPConsents` (GDPR, CCPA, US states, `globalcmp`) from a snapshot. Reads the `IABTCF_*`, `IABGPP_*` and `IABUSPrivacy_String` keys as stored. |
@@ -87,6 +87,43 @@ Vendors and purposes are keyed by `namespaces.sp`. Only custom purposes of the n
 - `SpUtils.clearAllData()` is callable from any thread: Didomi is reset on the main thread and a background caller waits at most 3 seconds for it before the other wipes run. A disposed `SpConsentLib` is not used; Didomi alone is reset. Each step runs even if another fails and failures are only logged.
 - `rejectAll` is ignored with an error until Didomi is ready and is suppressed while a `loadMessage` is deciding whether to show the notice (that load reports the consent itself).
 - A consent change that follows a user action is never attributed to a pending custom consent call.
+
+## Android TV
+
+Source: `DidomiTelevision.kt`, the TV event wiring in `DidomiIntegration` and `DidomiEventAdapter`. Behaviour for clients is in [MIGRATION.md](../MIGRATION.md#android-tv).
+
+### What Didomi does on a TV (read from the Didomi Android sources and checked on a TV emulator, Didomi 2.99.1)
+
+- `ContextHelper` throws `TV device detected, but androidTvEnabled parameter is false` at initialization when the device is in television UI mode and `androidTvEnabled` is `false`. That was the TV behaviour of this SDK before: `DidomiConfig` now carries `androidTvEnabled` (default `true`) and `tvNoticeId`, and `DidomiIntegration.initializeDidomi` passes them (`didomiInitializeParameters`).
+- On a TV Didomi uses `TVUIProvider` (or `JsonLayoutUIProvider`): native activities `TVNoticeDialogActivity` and `TVPreferencesDialogActivity` started with `startActivity` from the host `FragmentActivity`. `WebViewUIProvider` and `DidomiConsentWebView` are never used.
+- Manual UI mode (`handleConsentUIAutomatically = false`) is only honoured by `WebViewUIProvider`. With another provider (by source reading, `Didomi.checkManualUIModeSupported`; the failure itself was not reproduced) Didomi keeps displaying its native UI automatically, emits an `INITIALIZATION_ERROR` `ErrorEvent` and never emits `ConsentUIReadyEvent` / `ConsentUIFinishedEvent`. The integration therefore initializes Didomi with `handleConsentUIAutomatically = true` on a TV (`isTelevision` = `UiModeManager` television mode, the same check as Didomi's). `didomi.setupUI(activity)` is still what shows the notice.
+- A TV only loads the remote configuration (`localConfigurationPath`, `remoteConfigurationUrl`, `disableDidomiRemoteConfig` are reset by `ConfigurationRepository` when the Didomi SDK is a release build or under test), from `<sdkUrl><apiKey>/didomi_config.json?platform=ctv&...&target=<tvNoticeId>`. `noticeId` is not used, `tvNoticeId` is.
+- There is no view, so nothing can be handed to `SpClient.onUIReady` / `onUIFinished` / `onAction`. These three are not called on a TV; they cannot be approximated faithfully (an Activity decor view would not be the notice).
+
+### Event mapping on a TV
+
+| Didomi | SDK |
+|---|---|
+| `ShowNoticeEvent`, `ShowPreferencesEvent` | Marks a native screen as shown and cancels the message timeout (there is no `ConsentUIReadyEvent` to wait for). |
+| `HideNoticeEvent`, `HidePreferencesEvent` | After 500 ms (`TV_UI_SETTLE_MILLIS`, the notice hides before the preferences show when the user opens them), if a screen was shown and neither the notice nor the preferences are visible, `onSpFinished(consents)` (`tvConsentUiFinished`). Not called after `clearLocalData()`. |
+| `ConsentChangedEvent` | `onConsentReady`, as on a phone. |
+| Notice and preferences click events | Not reported: `onAction` needs a view. |
+
+**TV flow and the lifecycle rules.** The process-wide integration keeps the TV flow state in `television`, `tvUiShown` and `tvOwner` (the `DidomiClientBinding` the flow belongs to; there is no `ConsentUiSession` entry, which is view based). Didomi's show event takes the owner from the request in flight (`RequestArbiter.owner`), else from the flow already running (the preferences the user opens from the notice), else from the binding that acted last; with no live binding the screen is dismissed. `ConsentChangedEvent` and the settle report to `tvOwner`, not to the active client, and `tvUiShown` counts as "UI displayed" in `routeConsentChange` so a pending custom consent call cannot swallow the user's choice. `resetTvFlow()` (cancels the settle, clears `tvUiShown` and `tvOwner`) runs when the settle ends the flow, when the owner is released (the screen is dismissed too) and on `resetLocalData`. The arbiter ends when the screen shows (there is no `ConsentUIReadyEvent`) and when a load finds the consent already collected; the load timeout is cancelled on show. Init retry (`retryInitializationIfFailed`) and the replaced-request `onError` are in `startLoad`, so they apply on a TV unchanged. `reportClientCallbacks` and `startInactivityWatch` run from `consentUiReady`, which a TV never reaches: both are no-ops there. Not covered: the preferences that were displayed when the owner's Activity was destroyed are not restored by the next load (only the notice is, if still needed), and a second library that calls `loadMessage()` in the window between the choice and the settle gets no callback of its own (the flow's owner gets them).
+
+**Duplicate callbacks after a choice (fixed).** On the emulator one choice produced two `onConsentReady` and two `onSpFinished`. Cause: the TV notice is a separate activity, so the host pauses and resumes when it closes, and a host that calls `loadMessage()` in `onResume()` (as recommended) reaches the "consent already collected" branch of `checkAndLoadMessage`, which emits `onConsentReady` + `onSpFinished`; then the 500 ms settle emitted `onSpFinished` again. A control run with a single `loadMessage()` gave exactly one of each. Fix: while a TV flow is pending (`tvUiShown`, from the screen showing until the settle ends it) the already-collected branch stays silent (`tvDefersAlreadyCollectedCallbacks`): `ConsentChangedEvent` already delivered `onConsentReady` and the settle delivers `onSpFinished`, once. No pending flag is left to reset or cancel in the branch that does emit (`tvUiShown` is false there, so no `tvFinishCheck` is scheduled), so no extra cancellation is needed. A reload after the settle has ended the flow is indistinguishable from a deliberate `loadMessage()` on a collected consent and behaves as on a phone (both callbacks); it is not suppressed, since the resume reload arrives when the TV activity closes, well inside the 500 ms settle (observed on the emulator), and a time window would also swallow legitimate calls. Phones are unaffected (`television` is false).
+
+`dismissMessageOnBackPress` and the Back key listener are not used on a TV, Didomi's screens handle Back. Each of these events also fires on a phone; the TV handlers are gated on `television`.
+
+### TV e2e tests (`samples/ott-message-demo`)
+
+- The demo was ported to the Didomi API (`OnlyGdprOttKotlin`: `DidomiConfig` with `tvNoticeId`, a `status` line of the callbacks received). It is a normal application module again (`settings.gradle` already includes it); `metaapp` and `nat-message-demo` are untouched.
+- `OttTvE2ETest` skips itself when the device is not in television UI mode. It runs with the test orchestrator (a fresh process per test, Didomi is a process-wide singleton).
+- Didomi only loads its remote configuration on a TV, and no TV notice published in the Didomi console is available to the tests (the keys and notices of Didomi's own TV tests return HTTP 404 from `sdk.privacy-center.org`). The tests therefore pass `DidomiConfig.sdkPath` to a local HTTPS server (`LocalConfigServer`, in the instrumentation process, on `127.0.0.1`) that serves `didomi_config_tv.json` (a Didomi TV test configuration with the TCF disabled) and an empty TCF vendor list. `sdkPath` must be an https URL matching `Patterns.WEB_URL`, hence the IP and a self-signed certificate: `local_server.p12` (test asset, password `changeit`) and its public part in the debug-only `res/raw/local_server_cert.pem`, trusted by the debug-only `network_security_config.xml`. The keypair is test-only and has no value.
+- The notice buttons are selected with the DPAD (UP, DOWN, CENTER), the way Didomi's own TV tests do; a UiAutomator click on the button did not trigger the choice on the emulator.
+- Tests: the TV notice is displayed without an error; no `onUIReady` is reported for it; agreeing reports `onConsentReady` and `onSpFinished`; after a choice the notice is not displayed again on the next load.
+- Emulator: AVD `sp_tv` (`tv_1080p`, Android TV, API 34, arm64, `system-images;android-34;android-tv;arm64-v8a`), started with `SP_AVD=sp_tv emu.sh start`.
+- Not covered: Google TV image, the preferences screens, the disagree button (this configuration has none), a notice published in the console, `JsonLayoutUIProvider` (TV notices with a JSON layout).
 
 ## Known Didomi SDK limitations
 
@@ -175,7 +212,7 @@ The legacy Sourcepoint flow left code that nothing reaches. It was found with a 
 ## Open items
 
 - [ ] Remove the deprecated `loadPrivacyManager` overloads in 8.0.0 (`loadPrivacyManager()` is the replacement; the overloads delegate to it in `SpConsentLibMobileCore` and ignore their arguments).
-- [ ] Android TV (OTT) support.
+- [ ] Run the TV e2e tests against a TV notice published in the Didomi console (today they serve a local configuration over HTTPS) and on a Google TV image.
 - [ ] Rewrite the README for the Didomi-backed SDK: it still documents the Sourcepoint campaign configuration and message types.
 - [ ] Publish the Didomi Android artifact that contains `Purpose.namespaces` (and the manual UI mode), so purposes can be reported by Sourcepoint id.
 - [ ] Verify migration of Sourcepoint consent (`sp.state`) by Didomi from the Android SDK, including `usNat`.
