@@ -71,4 +71,28 @@ class DidomiTelevisionTest {
     fun `GIVEN no TV screen was shown VERIFY the flow is not finished`() {
         tvConsentUiFinished(uiShown = false, noticeVisible = false, preferencesVisible = false).assertEquals(false)
     }
+
+    @Test
+    fun `GIVEN a TV flow pending VERIFY the already collected callbacks are deferred to the settle`() {
+        // agree, then the host resumes and reloads before the 500 ms settle: one onConsentReady (consent change), one onSpFinished (settle)
+        tvDefersAlreadyCollectedCallbacks(television = true, uiShown = true).assertEquals(true)
+    }
+
+    @Test
+    fun `GIVEN nothing pending on a TV VERIFY a reload reports the collected consent as on a phone`() {
+        tvDefersAlreadyCollectedCallbacks(television = true, uiShown = false).assertEquals(false)
+    }
+
+    @Test
+    fun `GIVEN a phone VERIFY the already collected callbacks are never deferred`() {
+        tvDefersAlreadyCollectedCallbacks(television = false, uiShown = false).assertEquals(false)
+        tvDefersAlreadyCollectedCallbacks(television = false, uiShown = true).assertEquals(false)
+    }
+
+    @Test
+    fun `GIVEN no reload VERIFY the settle still finishes the flow once`() {
+        tvConsentUiFinished(uiShown = true, noticeVisible = false, preferencesVisible = false).assertEquals(true)
+        // the settle resets uiShown, so a second check does not finish again
+        tvConsentUiFinished(uiShown = false, noticeVisible = false, preferencesVisible = false).assertEquals(false)
+    }
 }

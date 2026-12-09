@@ -39,3 +39,12 @@ internal fun didomiInitializeParameters(config: DidomiConfig, languageCode: Stri
  */
 internal fun tvConsentUiFinished(uiShown: Boolean, noticeVisible: Boolean, preferencesVisible: Boolean): Boolean =
     uiShown && !noticeVisible && !preferencesVisible
+
+/**
+ * Whether a load that finds the consent already collected must stay silent. Didomi's TV notice is a separate activity, so
+ * the host activity resumes when it closes and a host that loads the message in `onResume` reloads right then, before the
+ * settle ([uiShown] is true from the screen showing until the settle ends the flow). The consent change already reached
+ * `onConsentReady` and the settle reaches `onSpFinished`, so the reload must not repeat them. Once the settle has ended
+ * the flow a reload is an ordinary `loadMessage` on a collected consent and behaves as on a phone.
+ */
+internal fun tvDefersAlreadyCollectedCallbacks(television: Boolean, uiShown: Boolean): Boolean = television && uiShown
