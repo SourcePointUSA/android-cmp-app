@@ -314,7 +314,7 @@ Create the library in the Activity and call `loadMessage()` in `onResume()`, as 
 
 Didomi owns consent storage. Sourcepoint's old state is no longer read.
 
-- `SpUtils.userConsents()` returns the consent Didomi holds, mapped like `SpConsentLib.getUserConsents()`. Every campaign is `null` until Didomi is ready.
+- `SpUtils.userConsents()` returns the consent Didomi holds, mapped like the consent delivered to `onConsentReady`. Every campaign is `null` until Didomi is ready.
 - `SpUtils.clearAllData()` resets Didomi (through the live `SpConsentLib`, which also dismisses a displayed consent UI; when Didomi is not ready yet the reset is applied at its initialization), clears Sourcepoint's former local state and removes the `IABTCF_*`, `IABGPP_*` and `IABUSPrivacy_String` keys. It is safe from any thread (a background caller waits at most 3 seconds for the Didomi reset before the other wipes run). Each step runs even if another fails; failures are only logged. If the `SpConsentLib` was disposed, only Didomi is reset. The context overloads stay deprecated.
 - Consent is also stored in the standard IAB keys in the default `SharedPreferences`: `IABTCF_*` (GDPR), `IABGPP_*` (US states) and `IABUSPrivacy_String`. See [Supported regulations and limits](#6-supported-regulations-and-limits) for what is written for each regulation.
 
