@@ -213,7 +213,7 @@ The legacy Sourcepoint flow left code that nothing reaches. It was found with a 
 
 - [ ] Remove the deprecated `loadPrivacyManager` overloads in 8.0.0 (`loadPrivacyManager()` is the replacement; the overloads delegate to it in `SpConsentLibMobileCore` and ignore their arguments).
 - [ ] Run the TV e2e tests against a TV notice published in the Didomi console (today they serve a local configuration over HTTPS) and on a Google TV image.
-- [ ] Rewrite the README for the Didomi-backed SDK: it still documents the Sourcepoint campaign configuration and message types.
+- [x] Rewrite the README for the Didomi-backed SDK (done; `NATIVEMESSAGE_GUIDE.md` and `MIGRATION_GUIDE.md`, which described removed APIs, were deleted).
 - [ ] Publish the Didomi Android artifact that contains `Purpose.namespaces` (and the manual UI mode), so purposes can be reported by Sourcepoint id.
 - [ ] Verify migration of Sourcepoint consent (`sp.state`) by Didomi from the Android SDK, including `usNat`.
 - [ ] Add a `ccpa` module to Didomi's web SDK or manual UI mode to its native UI (Didomi side), if legacy CCPA has to be supported.
