@@ -29,6 +29,7 @@ Coming from a previous version of this SDK? Read [MIGRATION.md](MIGRATION.md) fi
   - [Dismissing the message](#dismissing-the-message)
   - [Accessibility](#accessibility)
   - [Sharing consent with a WebView](#sharing-consent-with-a-webview)
+- [Android TV](#android-tv)
 - [Error handling](#error-handling)
 - [Public API status](#public-api-status)
 - [Supported regulations and known limitations](#supported-regulations-and-known-limitations)
@@ -149,14 +150,14 @@ sequenceDiagram
 | `onUIFinished(view)` | The UI is done. Remove the view with `removeView(view)` and do not use it for anything else. |
 | `onSpFinished(consents)` | The flow finished. After a user choice it waits (at most 2 seconds) until Didomi saved it, so the consent and the IAB strings are the saved ones. |
 | `onError(error)` | The SDK or Didomi failed. See [Error handling](#error-handling). |
-| `onNoIntentActivitiesFound(url)` | A link in the notice could not be opened because no app handles it; the SDK drops the navigation instead of crashing. Android 8.0 (API 26) or newer, never called below. |
-| `onMessageInactivityTimeout()` | Opt-in, see [Timeouts](#timeouts). Has a default empty implementation. |
+| `onNoIntentActivitiesFound(url)` | A link in the notice could not be opened because no app handles it; the SDK drops the navigation instead of crashing. Android 8.0 (API 26) or newer, never called below or on a TV. |
+| `onMessageInactivityTimeout()` | Opt-in, see [Timeouts](#timeouts). Never called on a TV. Has a default empty implementation. |
 
 `onNoIntentActivitiesFound` has no default implementation: your `SpClient` must implement it, even with an empty body. The order of `onAction` against `onConsentReady` is not guaranteed. Edge cases of each callback are in [MIGRATION.md](MIGRATION.md#spclient).
 
 ## Threading
 
-Every `SpClient` callback, and the `success` callback of custom consent, runs on the main thread. You can touch views from them.
+Every `SpClient` callback (on a TV, `onConsentReady`, `onSpFinished` and `onError`), and the `success` callback of custom consent, runs on the main thread. You can touch views from them.
 
 ## Lifecycle, rotation and the Back button
 
@@ -175,7 +176,7 @@ Details: [Rotation and lifecycle](MIGRATION.md#rotation-and-lifecycle) and [Back
 
 | `SpConfigDataBuilder` | Default | Notes |
 |---|---|---|
-| `addDidomiConfig(DidomiConfig)` or `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis)` | none, required | Everything the SDK needs comes from here. |
+| `addDidomiConfig(DidomiConfig)` or `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis, tvNoticeId, androidTvEnabled, sdkPath)` | none, required | Everything the SDK needs comes from here. |
 | `messLanguage` / `addMessageLanguage(...)` | `MessageLanguage.BROWSER_DEFAULT` | See [Language](#language). |
 | `messageTimeout` / `addMessageTimeout(...)` | 5000 ms | See [Timeouts](#timeouts). |
 | `dismissMessageOnBackPress` / `dismissMessageOnBackPress(...)` | `true` | Has no effect on this builder. Set it on the `spConsentLibLazy { }` block or on `makeConsentLib(...)`. |
@@ -187,7 +188,10 @@ Details: [Rotation and lifecycle](MIGRATION.md#rotation-and-lifecycle) and [Back
 | `apiKey` | yes | Must not be blank. |
 | `noticeId` | no | The Didomi notice to use. `null` lets Didomi pick the one targeted at the app. |
 | `languageCode` | no | For example `"fr"`. Takes precedence over `messLanguage`. |
-| `messageInactivityTimeoutMillis` | no | `0` (default) turns `onMessageInactivityTimeout` off. |
+| `messageInactivityTimeoutMillis` | no | `0` (default) turns `onMessageInactivityTimeout` off. Not used on a TV. |
+| `tvNoticeId` | no | The Didomi notice to use on an Android TV. It must be a TV notice. See [Android TV](#android-tv). |
+| `androidTvEnabled` | no | Default `true`. Didomi refuses to initialize on a TV when it is `false`. |
+| `sdkPath` | no | Base URL Didomi loads its static files and remote configuration from. Development and testing only. |
 | `localConfigurationPath`, `remoteConfigurationUrl`, `disableDidomiRemoteConfig` | no | Development and testing only. Use the Didomi-hosted configuration in production. |
 
 Invalid values throw an `IllegalArgumentException` when the object is created, or on the first access of a `spConsentLibLazy` value.
@@ -352,6 +356,25 @@ config { addDidomiConfig(apiKey = "<didomi-api-key>", messageInactivityTimeoutMi
 
 `WebView.preloadConsent(SPConsents)` (`com.sourcepoint.cmplibrary.util.extensions.preloadConsent`) injects consent into a web page that uses the same vendor list. It currently has nothing to inject for the Didomi-backed SDK (`webConsentPayload` is `null`).
 
+# Android TV
+
+The SDK runs on Android TV devices (UI mode television). The flow is different because Didomi's TV notice and preferences are native screens that Didomi starts in their own activities, and they do not support the manual UI mode: no view is handed to you.
+
+- Create a TV notice in the Didomi console (Connected TV has to be enabled for your organization) and pass its id as `DidomiConfig.tvNoticeId`, or leave it `null` to let Didomi target the app. `noticeId` is not used on a TV. On a TV Didomi only uses its remote configuration: `localConfigurationPath`, `remoteConfigurationUrl` and `disableDidomiRemoteConfig` are ignored.
+- `loadMessage()` and `loadPrivacyManager()` work as on a phone, Didomi presents the screen itself.
+- `onUIReady`, `onUIFinished` and `onAction` are not called (they need a view); do not rely on them to track the flow on a TV. `onConsentReady` is called when the user chooses. `onSpFinished` is called when the screen closes, or right away with `onConsentReady` when no notice is needed. `onError` works as before.
+- `onNoIntentActivitiesFound` and `onMessageInactivityTimeout` are never called on a TV.
+- Back is handled by Didomi's screens; `dismissMessageOnBackPress` has no effect.
+- The TV notice is a separate activity, so your Activity pauses and resumes around it. Calling `loadMessage()` from `onResume()` is safe: one choice gives one `onConsentReady` and one `onSpFinished`.
+
+```kotlin
+config {
+    addDidomiConfig(apiKey = "<didomi-api-key>", noticeId = "<phone-notice-id>", tvNoticeId = "<tv-notice-id>")
+}
+```
+
+`sdkPath` is for development only (for example to serve a TV notice from a local server). Details: [Android TV](MIGRATION.md#android-tv) in MIGRATION.md. The TV flow has not been run on a TV notice published in the Didomi console yet (open item in the maintainers' notes).
+
 # Error handling
 
 Failures of the flow arrive in `SpClient.onError(error: Throwable)`. Only invalid configuration throws (`IllegalArgumentException`, see [Configuration](#configuration)).
@@ -397,7 +420,7 @@ The Didomi notice decides which regulation applies; there is no campaign configu
 Known limitations:
 
 - The legacy `ccpa` regulation is not supported. Use `cpra` or another US state law. See [MIGRATION.md](MIGRATION.md#legacy-ccpa-is-not-supported).
-- Native messages and Android TV (OTT) messages are not supported: Didomi renders its own notice.
+- Native messages are not supported: Didomi renders its own notice. Android TV is supported with Didomi's own TV screens and a different callback set, see [Android TV](#android-tv).
 - `googleConsentMode` and `webConsentPayload` are `null`.
 - Consent given with the previous SDK is migrated by Didomi on a best-effort basis. See [MIGRATION.md](MIGRATION.md#7-existing-users).
 

@@ -114,6 +114,9 @@ internal class RequestArbiter<O : Any> {
 
     private var inFlight: Lost<O>? = null
 
+    /** Who the request in flight belongs to. */
+    val owner: O? get() = inFlight?.owner
+
     /** @return the request that was replaced and is lost, null when there is none. */
     fun begin(kind: RequestKind, owner: O): Lost<O>? {
         val lost = inFlight?.takeIf { it.kind != kind || it.owner !== owner }

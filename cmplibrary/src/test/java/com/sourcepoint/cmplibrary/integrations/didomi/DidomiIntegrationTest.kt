@@ -2,6 +2,9 @@ package com.sourcepoint.cmplibrary.integrations.didomi
 
 import android.app.Activity
 import android.app.Application
+import android.app.UiModeManager
+import android.content.Context
+import android.content.res.Configuration
 import android.view.View
 import androidx.fragment.app.FragmentActivity
 import com.sourcepoint.cmplibrary.SpClient
@@ -23,10 +26,12 @@ import io.didomi.sdk.events.ConsentUIFinishedEvent
 import io.didomi.sdk.events.ConsentUIReadyEvent
 import io.didomi.sdk.events.ErrorEvent
 import io.didomi.sdk.events.ErrorType
+import io.didomi.sdk.events.HideNoticeEvent
 import io.didomi.sdk.events.LanguageUpdatedEvent
 import io.didomi.sdk.events.NoticeClickAgreeEvent
 import io.didomi.sdk.events.NoticeClickMoreInfoEvent
 import io.didomi.sdk.events.PreferencesClickSaveChoicesEvent
+import io.didomi.sdk.events.ShowNoticeEvent
 import io.didomi.sdk.events.event.DidomiUIEvent
 import io.didomi.sdk.functionalinterfaces.DidomiCallable
 import io.didomi.sdk.models.CurrentUserStatus
@@ -60,7 +65,7 @@ class DidomiIntegrationTest {
     private lateinit var app: Application
     private val client = RecordingClient()
     private var offline = false
-    private var integration: DidomiIntegration? = null
+    private var integration: TestLib? = null
 
     private class RecordingClient : SpClient {
         val events = mutableListOf<String>()
@@ -93,8 +98,42 @@ class DidomiIntegrationTest {
         override fun onNoIntentActivitiesFound(url: String) = Unit
     }
 
+    /**
+     * What one `SpConsentLib` is to the process-wide integration: a binding and the calls made with it, under the names
+     * the tests use.
+     */
+    private class TestLib(val binding: DidomiClientBinding) {
+        val integration: DidomiIntegration = DidomiIntegration.obtain()
+
+        var cleanUserDataOnError: () -> Boolean
+            get() = binding.cleanUserDataOnError
+            set(value) { binding.cleanUserDataOnError = value }
+
+        fun initialize(app: Application) = integration.attach(binding, app)
+        fun dispose() = integration.release(binding)
+        fun loadMessage(activity: Activity, authId: String? = null, pubData: JSONObject? = null) =
+            integration.loadMessage(binding, activity, authId, pubData)
+        fun showPrivacyManager(activity: Activity) = integration.showPrivacyManager(binding, activity)
+        fun dismissMessage() = integration.dismissMessage(binding)
+        fun rejectAll() = integration.rejectAll(binding)
+        fun clearLocalData() = integration.clearLocalData(binding)
+        fun resetLocalData() = integration.resetLocalData()
+        fun getUserConsents() = integration.getUserConsents()
+        fun shouldCollectConsent() = integration.shouldCollectConsent()
+        fun customConsentGDPR(v: List<String>, c: List<String>, l: List<String>, success: (SPConsents?) -> Unit) =
+            integration.customConsentGDPR(binding, v, c, l, success)
+        fun deleteCustomConsentTo(v: List<String>, c: List<String>, l: List<String>, success: (SPConsents?) -> Unit) =
+            integration.deleteCustomConsentTo(binding, v, c, l, success)
+    }
+
+    // The integration is a process-wide singleton that captures Didomi's instance: every test starts with a fresh one
+    private fun forgetIntegration() {
+        DidomiIntegration::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+    }
+
     @Before
     fun setUp() {
+        forgetIntegration()
         didomi = mock(Didomi::class.java)
         app = mock(Application::class.java)
         setDidomiInstance(didomi)
@@ -105,6 +144,7 @@ class DidomiIntegrationTest {
         integration?.dispose()
         DidomiLocalData.activeIntegration = null
         Didomi.clearInstance()
+        forgetIntegration()
     }
 
     // region helpers
@@ -117,12 +157,14 @@ class DidomiIntegrationTest {
         config: DidomiConfig = DidomiConfig(apiKey = "key"),
         messageLanguage: MessageLanguage = MessageLanguage.BROWSER_DEFAULT,
         dismissOnBack: Boolean = true,
-    ): DidomiIntegration = DidomiIntegration(
-        config = config,
-        spClient = client,
-        messageLanguage = messageLanguage,
-        isOffline = { offline },
-        dismissMessageOnBackPress = dismissOnBack,
+    ): TestLib = TestLib(
+        DidomiClientBinding(
+            config = config,
+            spClient = client,
+            messageLanguage = messageLanguage,
+            isOffline = { offline },
+            dismissMessageOnBackPress = dismissOnBack,
+        )
     ).also { integration = it }
 
     private fun invocations(name: String) = Mockito.mockingDetails(didomi).invocations.filter { it.method.name == name }
@@ -155,7 +197,7 @@ class DidomiIntegrationTest {
     }
 
     /** An initialized integration on a ready Didomi. */
-    private fun readyIntegration(shouldCollect: Boolean, status: CurrentUserStatus = status(), cfg: DidomiConfig = DidomiConfig("key")): DidomiIntegration {
+    private fun readyIntegration(shouldCollect: Boolean, status: CurrentUserStatus = status(), cfg: DidomiConfig = DidomiConfig("key")): TestLib {
         readyDidomi(shouldCollect, status)
         return create(cfg).also {
             it.initialize(app)
@@ -170,7 +212,10 @@ class DidomiIntegrationTest {
         return null as T
     }
 
-    private fun fragmentActivity(): FragmentActivity = mock(FragmentActivity::class.java)
+    private fun fragmentActivity(): FragmentActivity = mock(FragmentActivity::class.java).also {
+        // Back handling registers on the Activity's dispatcher, which a mock does not have
+        `when`(it.onBackPressedDispatcher).thenReturn(mock(androidx.activity.OnBackPressedDispatcher::class.java))
+    }
 
     private fun uiEvent(view: View) = DidomiUIEvent(mock(FragmentActivity::class.java), view)
 
@@ -204,6 +249,7 @@ class DidomiIntegrationTest {
                 localConfigurationPath = "cfg.json",
                 remoteConfigurationUrl = "https://example.com/cfg.json",
                 disableDidomiRemoteConfig = true,
+                androidTvEnabled = true,
                 handleConsentUIAutomatically = false,
             ),
             params,
@@ -283,7 +329,7 @@ class DidomiIntegrationTest {
     fun `the latest initialized integration becomes the active one`() {
         val integration = create()
         integration.initialize(app)
-        assertSame(integration, DidomiLocalData.activeIntegration?.get())
+        assertSame(integration.integration, DidomiLocalData.activeIntegration?.get())
     }
 
     // endregion
@@ -377,11 +423,12 @@ class DidomiIntegrationTest {
     }
 
     @Test
-    fun `loadMessage is ignored once disposed`() {
+    fun `loadMessage is ignored once disposed, with an error to its client`() {
         val integration = readyIntegration(shouldCollect = false)
         integration.dispose()
         integration.loadMessage(fragmentActivity())
-        assertTrue(client.events.isEmpty())
+        assertEquals(listOf("error"), client.events)
+        assertTrue(client.errors.single().message!!.contains("disposed"))
     }
 
     @Test
@@ -567,7 +614,10 @@ class DidomiIntegrationTest {
         `when`(didomi.currentUserStatus).thenReturn(status(Regulation.CPRA, mapOf("p1" to true), updated = "u2"))
         adapter().consentUIFinished(ConsentUIFinishedEvent(uiEvent(view)))
 
-        assertEquals(listOf("uiReady", "action:ACCEPT_ALL", "uiFinished", "spFinished"), client.events)
+        // The choice changed: onSpFinished waits for Didomi to report that it saved it
+        assertEquals(listOf("uiReady", "action:ACCEPT_ALL", "uiFinished"), client.events)
+        adapter().consentChanged(ConsentChangedEvent())
+        assertTrue("spFinished" in client.events)
     }
 
     @Test
@@ -672,12 +722,13 @@ class DidomiIntegrationTest {
 
     @Test
     fun `the user data is wiped on an error only when asked to`() {
-        val integration = readyIntegration(shouldCollect = false)
-        adapter().error(ErrorEvent("x", ErrorType.WEB_SDK_ERROR, null))
+        val integration = readyIntegration(shouldCollect = true)
+        // Not a network problem: a Activity Didomi cannot use
+        integration.loadMessage(mock(Activity::class.java))
         verify(didomi, never()).reset()
 
         integration.cleanUserDataOnError = { true }
-        adapter().error(ErrorEvent("y", ErrorType.WEB_SDK_ERROR, null))
+        integration.loadMessage(mock(Activity::class.java))
         verify(didomi).reset()
         assertEquals(2, client.errors.size)
     }
@@ -822,7 +873,7 @@ class DidomiIntegrationTest {
         var calls = 0
         integration.customConsentGDPR(listOf("v"), emptyList(), emptyList()) { calls++ }
         assertEquals(0, calls)
-        assertTrue(client.errors.isEmpty())
+        assertEquals(1, client.errors.size)
     }
 
     @Test
@@ -896,11 +947,12 @@ class DidomiIntegrationTest {
     }
 
     @Test
-    fun `resetLocalData does nothing once disposed`() {
+    fun `clearLocalData does nothing once disposed`() {
         val integration = readyIntegration(shouldCollect = false)
         integration.dispose()
-        assertFalse(integration.resetLocalData())
+        integration.clearLocalData()
         verify(didomi, never()).reset()
+        assertEquals(1, client.errors.size)
     }
 
     // endregion
@@ -939,16 +991,95 @@ class DidomiIntegrationTest {
 
     // endregion
 
+    // region Android TV
+
+    private fun television() {
+        val uiMode = mock(UiModeManager::class.java)
+        `when`(uiMode.currentModeType).thenReturn(Configuration.UI_MODE_TYPE_TELEVISION)
+        `when`(app.getSystemService(Context.UI_MODE_SERVICE)).thenReturn(uiMode)
+    }
+
+    /** The settle of the TV flow runs on a Handler, which the android.jar stubs never run. */
+    private fun settleTv(lib: TestLib) {
+        DidomiIntegration::class.java.getDeclaredMethod("checkTvConsentUiFinished")
+            .apply { isAccessible = true }.invoke(lib.integration)
+    }
+
+    @Test
+    fun `on a TV Didomi presents its own UI`() {
+        television()
+        create().initialize(app)
+        assertTrue((invocations("initialize").single().arguments[1] as DidomiInitializeParameters).handleConsentUIAutomatically)
+    }
+
+    @Test
+    fun `a TV flow is finished for the client that started it, not the one that acted last`() {
+        television()
+        val owner = readyIntegration(shouldCollect = true)
+        owner.loadMessage(fragmentActivity())
+        val other = RecordingClient()
+        val otherLib = TestLib(DidomiClientBinding(DidomiConfig("key"), other))
+        otherLib.initialize(app)
+
+        adapter().showNotice(ShowNoticeEvent())
+        // Another library acts while the TV notice is displayed: it becomes the active one
+        otherLib.rejectAll()
+        `when`(didomi.isNoticeVisible()).thenReturn(false)
+        `when`(didomi.isPreferencesVisible()).thenReturn(false)
+        adapter().hideNotice(HideNoticeEvent())
+        settleTv(owner)
+
+        assertEquals(listOf("spFinished"), client.events)
+        assertFalse("spFinished" in other.events)
+        // Once is enough
+        settleTv(owner)
+        assertEquals(1, client.finished.size)
+    }
+
+    @Test
+    fun `a TV flow of a released client is dismissed and reports nothing`() {
+        television()
+        val owner = readyIntegration(shouldCollect = true)
+        owner.loadMessage(fragmentActivity())
+        adapter().showNotice(ShowNoticeEvent())
+        owner.dispose()
+        verify(didomi).hideNotice()
+        `when`(didomi.isNoticeVisible()).thenReturn(false)
+        adapter().hideNotice(HideNoticeEvent())
+        settleTv(owner)
+        assertTrue(client.finished.isEmpty())
+    }
+
+    @Test
+    fun `a TV notice is dismissed when nobody is left to report to`() {
+        television()
+        val owner = readyIntegration(shouldCollect = true)
+        owner.dispose()
+        adapter().showNotice(ShowNoticeEvent())
+        verify(didomi).hideNotice()
+    }
+
+    @Test
+    fun `on a phone Didomi's native screen events change nothing`() {
+        val owner = readyIntegration(shouldCollect = true)
+        owner.loadMessage(fragmentActivity())
+        adapter().showNotice(ShowNoticeEvent())
+        verify(didomi, never()).hideNotice()
+        settleTv(owner)
+        assertTrue(client.finished.isEmpty())
+    }
+
+    // endregion
+
     // region dispose
 
     @Test
-    fun `dispose stops listening to Didomi and is final`() {
+    fun `dispose releases the binding while the process-wide integration keeps listening`() {
         val integration = readyIntegration(shouldCollect = false)
-        val listener = adapter()
         integration.dispose()
-        assertTrue(integration.isDisposed)
-        verify(didomi).removeEventListener(listener)
-        assertNull(DidomiLocalData.activeIntegration?.get())
+        assertTrue(integration.binding.isReleased)
+        assertFalse(integration.integration.isDisposed)
+        verify(didomi, never()).removeEventListener(adapter())
     }
 
     @Test
