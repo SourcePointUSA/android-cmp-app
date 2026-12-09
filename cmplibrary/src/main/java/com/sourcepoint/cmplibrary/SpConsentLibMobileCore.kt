@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityManager
 import com.sourcepoint.cmplibrary.consent.CustomConsentClient
 import com.sourcepoint.cmplibrary.exception.ConsentLibExceptionK
 import com.sourcepoint.cmplibrary.exception.RenderingAppException
+import com.sourcepoint.cmplibrary.integrations.didomi.DidomiClientBinding
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiIntegration
 import com.sourcepoint.cmplibrary.model.PMTab
 import com.sourcepoint.cmplibrary.model.exposed.MessageType
@@ -43,10 +44,11 @@ class SpConsentLibMobileCore(
     override val dismissMessageOnBackPress: Boolean = true,
     override var cleanUserDataOnError: Boolean = false,
     private val didomiIntegration: DidomiIntegration,
+    private val binding: DidomiClientBinding,
 ) : SpConsentLib {
     init {
         // Errors reported by the integration itself must honour cleanUserDataOnError too
-        didomiIntegration.cleanUserDataOnError = { cleanUserDataOnError }
+        binding.cleanUserDataOnError = { cleanUserDataOnError }
     }
 
     private val mainView: ViewGroup? get() = activity?.get()?.findViewById(content)
@@ -70,7 +72,7 @@ class SpConsentLibMobileCore(
 
     override fun loadMessage(authId: String?, pubData: JSONObject?, cmpViewId: Int?) {
         activity?.get()?.let { act ->
-            didomiIntegration.loadMessage(act, authId, pubData)
+            didomiIntegration.loadMessage(binding, act, authId, pubData)
         } ?: onError(RenderingAppException(description = "Activity not available for Didomi integration"))
     }
 
@@ -79,7 +81,7 @@ class SpConsentLibMobileCore(
         categories: List<String>,
         legIntCategories: List<String>,
         success: (SPConsents?) -> Unit
-    ) = didomiIntegration.customConsentGDPR(vendors, categories, legIntCategories, success)
+    ) = didomiIntegration.customConsentGDPR(binding, vendors, categories, legIntCategories, success)
 
     override fun customConsentGDPR(
         vendors: Array<String>,
@@ -99,7 +101,7 @@ class SpConsentLibMobileCore(
         categories: List<String>,
         legIntCategories: List<String>,
         success: (SPConsents?) -> Unit
-    ) = didomiIntegration.deleteCustomConsentTo(vendors, categories, legIntCategories, success)
+    ) = didomiIntegration.deleteCustomConsentTo(binding, vendors, categories, legIntCategories, success)
 
     override fun deleteCustomConsentTo(
         vendors: Array<String>,
@@ -114,7 +116,7 @@ class SpConsentLibMobileCore(
         consents?.let { successCallback.transferCustomConsentToUnity(json.encodeToString(it)) }
     }
 
-    override fun rejectAll() = didomiIntegration.rejectAll()
+    override fun rejectAll() = didomiIntegration.rejectAll(binding)
 
     override fun loadPrivacyManager() = showPrivacyManager()
 
@@ -173,7 +175,7 @@ class SpConsentLibMobileCore(
     // The privacy manager is Didomi's preferences: pmId, tab, campaign and message type don't apply to it
     private fun showPrivacyManager() {
         activity?.get()?.let { act ->
-            didomiIntegration.showPrivacyManager(act)
+            didomiIntegration.showPrivacyManager(binding, act)
         } ?: onError(RenderingAppException(description = "Activity not available for Didomi integration"))
     }
 
@@ -221,9 +223,9 @@ class SpConsentLibMobileCore(
         }
     }
 
-    override fun dismissMessage() = didomiIntegration.dismissMessage()
+    override fun dismissMessage() = didomiIntegration.dismissMessage(binding)
 
-    override fun dispose() = didomiIntegration.dispose()
+    override fun dispose() = didomiIntegration.release(binding)
 
     @Deprecated(
         message = "This method is deprecated and has no effect.",
@@ -247,7 +249,7 @@ class SpConsentLibMobileCore(
     )
     override fun handleOnBackPress(isMessageDismissible: Boolean, onHomePage: () -> Unit) {}
 
-    override fun clearLocalData() = didomiIntegration.clearLocalData()
+    override fun clearLocalData() = didomiIntegration.clearLocalData(binding)
 
     private fun onError(error: ConsentLibExceptionK) {
         restoreChildrenA11y()

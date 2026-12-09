@@ -17,6 +17,9 @@ package com.sourcepoint.cmplibrary.integrations.didomi
  * For development and testing only, e.g. to serve a TV notice from a local server.
  * @param disableDidomiRemoteConfig `true` stops Didomi from fetching its remote configuration, so only [localConfigurationPath]
  * is used. For development and testing only.
+ * @param messageInactivityTimeoutMillis How long the user may leave the displayed consent UI untouched before
+ * [com.sourcepoint.cmplibrary.SpClient.onMessageInactivityTimeout] is called (once per displayed UI). Every touch, key or
+ * scroll on the view and every action restarts the countdown. `0` (the default) or a negative value turns it off.
  */
 data class DidomiConfig @JvmOverloads constructor(
     val apiKey: String,
@@ -25,6 +28,8 @@ data class DidomiConfig @JvmOverloads constructor(
     val localConfigurationPath: String? = null,
     val remoteConfigurationUrl: String? = null,
     val disableDidomiRemoteConfig: Boolean = false,
+    // Appended after what didomi_integration already has, so that positional callers keep working
+    val messageInactivityTimeoutMillis: Long = 0L,
     val tvNoticeId: String? = null,
     val androidTvEnabled: Boolean = true,
     val sdkPath: String? = null,

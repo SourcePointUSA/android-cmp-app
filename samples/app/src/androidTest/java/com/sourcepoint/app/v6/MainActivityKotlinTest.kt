@@ -482,6 +482,29 @@ class MainActivityKotlinTest {
     }
 
     @Test
+    fun recreating_the_activity_while_the_notice_is_displayed_hands_the_notice_to_the_new_activity() = runBlocking {
+        val spClient = mockk<SpClient>(relaxed = true)
+        loadKoinModules(
+            mockModule(
+                regulation = Regulation.GDPR,
+                spClientObserver = listOf(spClient)
+            )
+        )
+        scenario = launchActivity()
+
+        wr { verify(exactly = 1) { spClient.onUIReady(any()) } }
+        wr { checkWebViewDisplayedGDPRFirstLayerMessage() }
+
+        // The old Activity is destroyed with the notice on screen: Didomi's WebView must not stay orphaned in it
+        scenario.recreate()
+
+        wr(delay = 500, times = 40) { verify(exactly = 2) { spClient.onUIReady(any()) } }
+        wr { checkWebViewDisplayedGDPRFirstLayerMessage() }
+        verify(exactly = 0) { spClient.onSpFinished(any()) }
+        verify(exactly = 0) { spClient.onError(any()) }
+    }
+
+    @Test
     fun given_a_campaignList_PRESS_cancel_VERIFY_onConsentReady_NOT_called() = runBlocking {
         val spClient = mockk<SpClient>(relaxed = true)
 

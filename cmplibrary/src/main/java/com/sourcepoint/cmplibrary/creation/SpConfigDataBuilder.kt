@@ -26,8 +26,25 @@ class SpConfigDataBuilder {
     }
 
     @JvmOverloads
-    fun addDidomiConfig(apiKey: String, noticeId: String? = null, languageCode: String? = null) =
-        addDidomiConfig(DidomiConfig(apiKey = apiKey, noticeId = noticeId, languageCode = languageCode))
+    fun addDidomiConfig(
+        apiKey: String,
+        noticeId: String? = null,
+        languageCode: String? = null,
+        messageInactivityTimeoutMillis: Long = 0L,
+        tvNoticeId: String? = null,
+        androidTvEnabled: Boolean = true,
+        sdkPath: String? = null,
+    ) = addDidomiConfig(
+        DidomiConfig(
+            apiKey = apiKey,
+            noticeId = noticeId,
+            languageCode = languageCode,
+            messageInactivityTimeoutMillis = messageInactivityTimeoutMillis,
+            tvNoticeId = tvNoticeId,
+            androidTvEnabled = androidTvEnabled,
+            sdkPath = sdkPath,
+        )
+    )
 
     fun dismissMessageOnBackPress(dismiss: Boolean) = apply {
         this.dismissMessageOnBackPress = dismiss
