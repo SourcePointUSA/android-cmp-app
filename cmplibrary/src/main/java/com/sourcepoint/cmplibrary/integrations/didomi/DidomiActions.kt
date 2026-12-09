@@ -37,6 +37,12 @@ internal fun backPressAction(dismissMessageOnBackPress: Boolean, preferencesDisp
 }
 
 /**
+ * Whether Back may dismiss the consent UI: the option of `makeConsentLib` / `SpCmpBuilder` and the one of
+ * `config { dismissMessageOnBackPress }` both default to `true`, and `false` from either one wins.
+ */
+internal fun backDismissAllowed(fromFactory: Boolean, fromConfig: Boolean): Boolean = fromFactory && fromConfig
+
+/**
  * The action for a choice that Didomi applied without emitting any click event (the US notices do not emit one), `null`
  * when there is nothing to report: the choice did not change while the UI was displayed, an action was already reported
  * or no purpose has a status. The choice tells the action apart: all purposes on is [ActionType.ACCEPT_ALL], none is

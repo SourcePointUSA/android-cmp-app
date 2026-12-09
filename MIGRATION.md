@@ -123,7 +123,7 @@ Use no local configuration and keep the remote one enabled in production. Didomi
 | `spGppConfig`, `addGppConfig(...)`, `SpGppConfig`, `SpGppOptionBinary`, `SpGppOptionTernary` | **Removed**. The MSPA options (covered transaction, opt-out option mode, service provider mode) are configured in the Didomi console, the Android SDK has no parameter for them. |
 | `messLanguage`, `addMessageLanguage(...)` | **Works**, see [Language](#language). |
 | `messageTimeout`, `addMessageTimeout(...)` | **Works**, see [Timeouts](#timeouts). |
-| `dismissMessageOnBackPress` (`SpCmpBuilder`, `makeConsentLib(...)`) | **Works** as before, see [Back press](#back-press). On the `config { }` builder the property and `dismissMessageOnBackPress(...)` stay as they were: they were never read there. |
+| `dismissMessageOnBackPress` (`SpCmpBuilder`, `makeConsentLib(...)`, and the `config { }` builder property / `dismissMessageOnBackPress(...)`) | **Works**, see [Back press](#back-press). Default `true`. The `config { }` option is new: it used to be ignored, it now ends in `SpConfig.dismissMessageOnBackPress` and Back dismisses only when both it and the `makeConsentLib` / `SpCmpBuilder` option are `true`. |
 | `connectionManager` | **Works**, see [Offline errors](#offline-errors). |
 | `addDidomiConfig(DidomiConfig(...))`, `addDidomiConfig(apiKey, noticeId, languageCode, messageInactivityTimeoutMillis)` | **New, required** |
 
@@ -204,7 +204,7 @@ rejectAll()
 | `onError(error)` | Unchanged | Didomi errors arrive as `RenderingAppException(description)`. Timeouts and a host that is not a `FragmentActivity` also arrive here. See [Offline errors](#offline-errors). | **Works** |
 | `onAction(view, consentAction)` | Unchanged | See [`onAction`](#onaction). | **Works** (approximate) |
 | `onNativeMessageReady(...)`, `onMessageReady(...)` | **Removed** | Native messages are no longer supported. | **Removed** |
-| `onNoIntentActivitiesFound(url)` | Unchanged | Called on the main thread when a link in Didomi's UI cannot be opened because no app handles it (Didomi would crash the host app with an `ActivityNotFoundException`); the navigation is dropped. Needs Android 8.0 (API 26) or newer: on older versions Didomi's behavior is unchanged and the callback is never called. See [`onNoIntentActivitiesFound`](#onnointentactivitiesfound-and-onmessageinactivitytimeout). | **Works** (API 26+) |
+| `onNoIntentActivitiesFound(url)` | Optional now (default empty implementation, like `onMessageInactivityTimeout`: Kotlin and Java implementers may omit it, existing overrides keep working). | Called on the main thread when a link in Didomi's UI cannot be opened because no app handles it (Didomi would crash the host app with an `ActivityNotFoundException`); the navigation is dropped. Needs Android 8.0 (API 26) or newer: on older versions Didomi's behavior is unchanged and the callback is never called. See [`onNoIntentActivitiesFound`](#onnointentactivitiesfound-and-onmessageinactivitytimeout). | **Works** (API 26+) |
 | `onMessageInactivityTimeout()` | Unchanged | Opt-in: called once per displayed UI when the user leaves it alone for `DidomiConfig.messageInactivityTimeoutMillis`. Never called with the default (`0`, off). | **Works** (opt-in) |
 
 ### Removed types and functions
@@ -291,6 +291,8 @@ The language is resolved once: `DidomiConfig.languageCode` if not blank, else `m
 ### Back press
 
 `dismissMessageOnBackPress` works as before. With `true` (default) the Back key on the consent UI reports `onAction` with `MSG_CANCEL` (notice) or `PM_DISMISS` (preferences) and dismisses it without consent (`onUIFinished`, then `onSpFinished`). With `false` Back is swallowed and the message stays. The returned action is ignored.
+
+The option can be set on `makeConsentLib(...)` / `SpCmpBuilder`, and on the `config { }` builder (`dismissMessageOnBackPress = false`, kept in `SpConfig.dismissMessageOnBackPress`). Both default to `true` and Back dismisses only when both are `true`: `false` from either one wins. A dismissed UI records no consent: no `onConsentReady`, the client gets `onAction` (`MSG_CANCEL` / `PM_DISMISS`), `onUIFinished(view)` and then `onSpFinished` with the consent as it was, exactly as `dismissMessage()`. On Android TV the option has no effect: Didomi screens handle Back.
 
 When the Activity is a `ComponentActivity` (any `AppCompatActivity`), the SDK registers a callback on its `OnBackPressedDispatcher` while the consent UI is displayed, which is what the system's predictive back needs. The callback is added last, so it takes Back before callbacks your Activity registered earlier. For other Activities, and as a fallback, there is a key listener on the view handed to `onUIReady`, which only fires while that view has focus (the SDK requests focus after `onUIReady`).
 
