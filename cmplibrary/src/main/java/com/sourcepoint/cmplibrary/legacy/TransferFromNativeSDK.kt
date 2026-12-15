@@ -305,7 +305,7 @@ data class CCPALegacyConsent(
     }
 
     private val coreStatus: CCPAConsent.CCPAConsentStatus?
-        get() = CcpaStatus.entries.firstOrNull { it.name == status }?.toCore()
+        get() = CcpaStatus.entries.firstOrNull { it.name.equals(status, ignoreCase = true) }?.toCore()
 
     override val isComplete: Boolean
         get() = parseInstant(dateCreated) != null && parseInstant(expirationDate) != null && coreStatus != null
