@@ -85,6 +85,7 @@ class MainActivityKotlin : AppCompatActivity() {
 
         binding = ActivityMainV7Binding.inflate(layoutInflater)
         setContentView(binding.root)
+        keepConsentUiBetweenSystemBars()
         binding.rejectAllGdprButton.setOnClickListener { spConsentLib.rejectAll() }
         binding.reviewConsentsGdpr.setOnClickListener { spConsentLib.loadPrivacyManager() }
         binding.reviewConsentsCcpa.setOnClickListener { spConsentLib.loadPrivacyManager() }

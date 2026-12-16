@@ -7,6 +7,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import com.sourcepoint.app.v6.databinding.ActivityWebConsentTransferTestBinding
+import com.sourcepoint.app.v6.keepConsentUiBetweenSystemBars
 import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
 import com.sourcepoint.cmplibrary.integrations.didomi.DidomiConfig
@@ -39,6 +40,7 @@ class WebConsentTransferTestActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityWebConsentTransferTestBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        keepConsentUiBetweenSystemBars()
         initConsentWebView()
         initOnClickListeners()
     }
