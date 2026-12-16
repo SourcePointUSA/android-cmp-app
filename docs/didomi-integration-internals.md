@@ -127,7 +127,7 @@ Source: `DidomiTelevision.kt`, the TV event wiring in `DidomiIntegration` and `D
 
 ## Sharing consent with WebViews
 
-`WebView.preloadConsent` (`WebViewExt.kt`) calls `DidomiIntegration.shareConsentWithWebView`, which waits for `Didomi.onReady` and hops to the main thread, where `WebViewConsentSharing` (`DidomiWebViewSharing.kt`, JVM tested in `DidomiWebViewSharingTest`) does the work:
+`WebView.preloadConsent()` and `preloadConsent(allowedOrigins)` (`WebViewExt.kt`; the `SPConsents` overloads are deprecated forwards that ignore their argument, they go with the other deprecated API in 8.0.0) call `DidomiIntegration.shareConsentWithWebView`, which waits for `Didomi.onReady` and hops to the main thread, where `WebViewConsentSharing` (`DidomiWebViewSharing.kt`, JVM tested in `DidomiWebViewSharingTest`) does the work:
 
 - Nothing is shared while `shouldConsentBeCollected()` is true: the script of `getJavaScriptForWebView()` hides the notice and sets the user status, so running it without a choice would leave the web user unasked. A script registered by an earlier call is removed then.
 - Otherwise the script runs on the page that is loaded (`evaluateJavascript`) and is registered with `WebViewCompat.addDocumentStartJavaScript` (`WebKitDocumentStartScripts`, one handler per `WebView`, replaced by every call) so it runs before the scripts of the next pages. The script queues on `window.didomiOnReady`, which the Web SDK runs before it decides about its notice. The origin rules are the `allowedOrigins` of the caller, else the origin of `WebView.url`, else none (only the loaded page is served): never `*`, since the script carries the consent token and user id and would reach any site the WebView navigates to.

@@ -84,7 +84,9 @@ class WebConsentTransferTestActivity : AppCompatActivity() {
 
     private fun transferConsent() {
         // The pages of the second origin get the consent before their own scripts run too
-        sourcePointConsent?.let { binding.consentTransferWebView.preloadConsent(it, PAGE_HOSTS.map { host -> "https://$host" }.toSet()) }
+        if (sourcePointConsent != null) {
+            binding.consentTransferWebView.preloadConsent(PAGE_HOSTS.map { host -> "https://$host" }.toSet())
+        }
     }
 
     private fun processConsentResponse(sPConsents: SPConsents) {

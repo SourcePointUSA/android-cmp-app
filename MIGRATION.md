@@ -326,7 +326,7 @@ The SDK runs on Android TV devices (UI mode television). Before, a TV device mad
 
 ### Sharing consent with a WebView (zero lift)
 
-Apps that share the consent of the native SDK with web pages keep their code: they add `_sp_pass_consent=true` to the URL of the page and call `WebView.preloadConsent(consents)`. With the Didomi-backed SDK the call shares the consent through Didomi: it runs the script of `Didomi.getJavaScriptForWebView()` in the page, which hides the notice of the Didomi Web SDK and sets the user status before the Web SDK decides to show its notice, and it registers that script to run before the scripts of every later page of the same origin (or of the `allowedOrigins` you pass to `preloadConsent(consents, allowedOrigins)`). Details and an example: [README](README.md#sharing-consent-with-a-webview).
+Apps that share the consent of the native SDK with web pages keep the `_sp_pass_consent=true` parameter in the URL of the page and call `WebView.preloadConsent()` (the `preloadConsent(consents)` they call today still compiles, deprecated, and does the same). With the Didomi-backed SDK the call shares the consent through Didomi: it runs the script of `Didomi.getJavaScriptForWebView()` in the page, which hides the notice of the Didomi Web SDK and sets the user status before the Web SDK decides to show its notice, and it registers that script to run before the scripts of every later page of the same origin (or of the `allowedOrigins` you pass to `preloadConsent(allowedOrigins)`). Details and an example: [README](README.md#sharing-consent-with-a-webview).
 
 Prerequisites and limits:
 
@@ -334,7 +334,7 @@ Prerequisites and limits:
 - **Which combinations work.** Web on Didomi (zero lift or not) with the app on this SDK (zero lift): supported, this is what `preloadConsent` does. Web on Didomi with the app migrated cleanly to the Didomi native SDK: supported, the app shares the consent with `getJavaScriptForWebView()` itself ([Didomi documentation](https://developers.didomi.io/cmp/mobile-sdk/share-consent-with-webviews)), so zero lift is not needed on both sides. Web still on Sourcepoint with the app on Didomi (either way): not supported, the app cannot hand its consent to the Sourcepoint Web SDK.
 - The vendors of the web property should be the same as, or a subset of, those of the app, otherwise the web notice is shown to collect the others.
 - Nothing is shared while the app has no valid consent.
-- `WebView.preloadConsent` ignores its `SPConsents` argument: the consent is read from Didomi.
+- `WebView.preloadConsent(SPConsents)` and `preloadConsent(SPConsents, allowedOrigins)` are **deprecated**: they ignore the `SPConsents` argument because the consent is read from Didomi. Move to `preloadConsent()` and `preloadConsent(allowedOrigins)` (in Java, `WebViewExtKt.preloadConsent(webView)`); the IDE offers the replacement.
 - Not supported: Chrome Custom Tabs and webview-to-native sharing.
 
 ### Google Consent Mode
