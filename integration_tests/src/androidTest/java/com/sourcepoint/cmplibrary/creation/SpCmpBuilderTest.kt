@@ -1,29 +1,43 @@
 package com.sourcepoint.cmplibrary.creation
 
 import android.app.Activity
+import com.example.uitestutil.assertEquals
 import com.example.uitestutil.assertNotNull
+import com.example.uitestutil.assertTrue
 import com.sourcepoint.cmplibrary.SpClient
+import com.sourcepoint.cmplibrary.SpConsentLib
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
-import com.sourcepoint.cmplibrary.data.network.util.CampaignType
+import com.sourcepoint.cmplibrary.plainActivity
+import com.sourcepoint.cmplibrary.testDidomiConfig
 import io.mockk.mockk
+import org.junit.After
 import org.junit.Test
 
 class SpCmpBuilderTest {
-    private val activityMock = mockk<Activity>(relaxed = true)
+    private val activityMock: Activity = plainActivity()
     private val spClientMock = mockk<SpClient>(relaxed = true)
+    private var consentLib: SpConsentLib? = null
 
-    @Test(expected = RuntimeException::class)
-    fun throwsExceptionIfConfigHasNoPropertyId() {
+    @After
+    fun tearDown() {
+        consentLib?.dispose()
+    }
+
+    private inline fun <reified T : Throwable> failureOf(block: () -> Unit): T {
+        val error = runCatching(block).exceptionOrNull()
+        (error is T).assertTrue()
+        return error as T
+    }
+
+    @Test
+    fun throwsExceptionIfConfigHasNoDidomiConfig() {
         val sut by spConsentLibLazy {
             activity = activityMock
             spClient = spClientMock
-            config {
-                accountId = 22
-                propertyName = "mobile.multicampaign.demo"
-                +(CampaignType.GDPR)
-            }
+            config { }
         }
-        sut.assertNotNull()
+        val error = failureOf<IllegalArgumentException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("didomiConfig is required").assertTrue()
     }
 
     @Test
@@ -32,49 +46,56 @@ class SpCmpBuilderTest {
             activity = activityMock
             spClient = spClientMock
             config {
-                accountId = 22
-                propertyName = "mobile.multicampaign.demo"
-                propertyId = 16893
-                +(CampaignType.GDPR)
+                addDidomiConfig(testDidomiConfig)
             }
         }
-        sut.assertNotNull()
+        consentLib = sut.assertNotNull()
     }
 
-    @Test(expected = RuntimeException::class)
+    @Test
     fun throwsExceptionIfConfigIsMissing() {
         val sut by spConsentLibLazy {
             activity = activityMock
             spClient = spClientMock
         }
-        sut.assertNotNull()
+        val error = failureOf<RuntimeException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("spConfig param must be initialised").assertTrue()
     }
 
-    @Test(expected = RuntimeException::class)
+    @Test
     fun throwsExceptionIfActivityIsMissing() {
         val sut by spConsentLibLazy {
             spClient = spClientMock
             config {
-                accountId = 22
-                propertyName = "mobile.multicampaign.demo"
-                propertyId = 16893
-                +(CampaignType.GDPR)
+                addDidomiConfig(testDidomiConfig)
             }
         }
-        sut.assertNotNull()
+        val error = failureOf<RuntimeException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("activity param must be initialised").assertTrue()
     }
 
-    @Test(expected = RuntimeException::class)
+    @Test
     fun throwsExceptionIfSpClientIsMissing() {
         val sut by spConsentLibLazy {
             activity = activityMock
             config {
-                accountId = 22
-                propertyName = "mobile.multicampaign.demo"
-                propertyId = 16893
-                +(CampaignType.GDPR)
+                addDidomiConfig(testDidomiConfig)
             }
         }
-        sut.assertNotNull()
+        val error = failureOf<UninitializedPropertyAccessException> { sut.assertNotNull() }
+        error.message.orEmpty().contains("spClient").assertTrue()
+    }
+
+    @Test
+    fun theLibIsNotCreatedUntilItIsFirstUsed() {
+        var created = false
+        val sut by spConsentLibLazy {
+            activity = activityMock.also { created = true }
+            spClient = spClientMock
+            config { addDidomiConfig(testDidomiConfig) }
+        }
+        created.assertEquals(false)
+        consentLib = sut
+        created.assertEquals(true)
     }
 }

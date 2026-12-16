@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.sourcepoint.cmplibrary.BackTestActivity"
+            android:exported="false" />
+        <activity
+            android:name="com.sourcepoint.cmplibrary.NoticeTestActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light" />
+    </application>
+</manifest>

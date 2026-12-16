@@ -99,37 +99,48 @@ fun checkConsentState(consent: String, selected: Boolean, stackType: String) {
 
 
 @Throws(Throwable::class)
-fun checkConsentStateCCPA(consent: String, selected: Boolean, stackType: String) {
+fun performClickOnWebViewByXPath(xpath: String) {
     onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[@class='$stackType']"))
-        .withContextualElement(findElement(Locator.XPATH, "//button[@aria-checked='$selected']"))
-        .withElement(findElement(Locator.XPATH, "//span[text()='$consent']"))
-        .perform(webScrollIntoView())
-}
-
-@Throws(Throwable::class)
-fun checkConsentStateVendor(selected: Boolean, stackType: String) {
-    onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[@class='$stackType']"))
-        .withElement(findElement(Locator.XPATH, "//button[@aria-checked='$selected']"))
-        .perform(webScrollIntoView())
-}
-
-@Throws(Throwable::class)
-fun performClickPMTabSelected(expected: String) {
-    onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[contains(@class, 'pm-tab') and text()='$expected']"))
+        .withElement(findElement(Locator.XPATH, xpath))
         .perform(webScrollIntoView())
         .perform(webClick())
 }
 
+/** Didomi renders the label of its buttons inside a span, so the text is not a direct child of the button. */
 @Throws(Throwable::class)
-fun tapOnToggle2(property: String, tapOnlyWhen: Boolean) {
+fun performClickOnDidomiButton(text: String) {
+    performClickOnWebViewByXPath("//button[contains(normalize-space(.), '$text')]")
+}
+
+@Throws(Throwable::class)
+fun checkTextInWebView(text: String) {
     onWebView()
-        .withElement(findElement(Locator.XPATH, "//div[@class='tcfv2-stack']"))
-        .withContextualElement(findElement(Locator.XPATH, "//button[@aria-checked='$tapOnlyWhen' and @aria-label='$property']"))
+        .withElement(findElement(Locator.XPATH, "//*[contains(text(), '$text')]"))
         .perform(webScrollIntoView())
-        .perform(webClick())
+}
+
+private const val PURPOSE_ROW = "//div[@class='didomi-consent-popup-data-processing'][.//span[text()='%s']]"
+private const val AGREE = "text()='Agree' or text()='yes'"
+private const val DISAGREE = "text()='Disagree' or text()='no'"
+
+/** A purpose is on when its "agree" choice (yes, for US regulations) is checked and off when its "disagree" choice is checked. */
+@Throws(Throwable::class)
+fun checkDidomiPurposeState(purpose: String, selected: Boolean) {
+    val answer = if (selected) AGREE else DISAGREE
+    onWebView()
+        .withElement(
+            findElement(
+                Locator.XPATH,
+                "${PURPOSE_ROW.format(purpose)}//button[@role='radio' and @aria-checked='true' and .//span[$answer]]"
+            )
+        )
+        .perform(webScrollIntoView())
+}
+
+@Throws(Throwable::class)
+fun tapOnDidomiPurpose(purpose: String, enable: Boolean) {
+    val answer = if (enable) AGREE else DISAGREE
+    performClickOnWebViewByXPath("${PURPOSE_ROW.format(purpose)}//button[@role='radio' and .//span[$answer]]")
 }
 
 fun <T : RecyclerView.ViewHolder> clickListItem(position: Int, @IdRes recyclerViewId: Int) {

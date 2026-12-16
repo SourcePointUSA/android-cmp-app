@@ -1,10 +1,8 @@
 package com.sourcepoint.cmplibrary
 
 import android.view.View
-import com.sourcepoint.cmplibrary.core.nativemessage.MessageStructure
 import com.sourcepoint.cmplibrary.model.ConsentAction
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
-import org.json.JSONObject
 
 interface SpClient {
 
@@ -13,13 +11,6 @@ interface SpClient {
      */
     fun onUIReady(view: View)
 
-    /**
-     * It is invoked when the message is available to the client App
-     */
-    fun onNativeMessageReady(message: MessageStructure, messageController: NativeMessageController) {}
-
-    @Deprecated("onMessageReady callback will be removed in favor of onMessageReady(message: MessageStructure, messageController: NativeMessageController). Currently this callback is disabled.")
-    fun onMessageReady(message: JSONObject) {}
     fun onAction(view: View, consentAction: ConsentAction): ConsentAction
 
     fun onUIFinished(view: View)
@@ -32,12 +23,17 @@ interface SpClient {
     fun onSpFinished(sPConsents: SPConsents)
 
     /**
-     * This callback is invoked if no activity could open an intent with the given url.
+     * Invoked, on the main thread, when a link in the consent UI cannot be opened because no activity handles it: the
+     * navigation is dropped and nothing crashes. Needs Android 8.0 (API 26) or newer, below that it is never called.
+     * Optional: the default does nothing. Kotlin and Java implementers may omit it (the module is compiled with
+     * `-Xjvm-default=all-compatibility`, so the interface has a real default method).
      */
-    fun onNoIntentActivitiesFound(url: String)
+    fun onNoIntentActivitiesFound(url: String) {}
 
     /**
-     * This callback is invoked when the user becomes inactive in the rendering app.
+     * Invoked, on the main thread, once per displayed consent UI when the user left it untouched for
+     * `DidomiConfig.messageInactivityTimeoutMillis`. Opt-in: never called with the default of `0`. Touches, keys, scrolls
+     * and actions restart the countdown. The UI is not dismissed by the SDK.
      */
     fun onMessageInactivityTimeout() {}
 }

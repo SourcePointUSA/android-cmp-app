@@ -16,6 +16,7 @@ interface DataProvider {
     val globalcmpPmId: String
     val preferencesCenterId: String
     val spConfig: SpConfig
+    val regulation: Regulation get() = Regulation.GDPR
     val messageType: MessageType?
     val customVendorList: List<String>
     val customCategories: List<String>

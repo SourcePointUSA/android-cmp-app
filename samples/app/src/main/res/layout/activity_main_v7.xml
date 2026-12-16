@@ -16,6 +16,11 @@
             app:layout_constraintEnd_toEndOf="parent"
             android:padding="16dp">
 
+        <Spinner
+                android:id="@+id/regulation_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+
         <Button
                 android:id="@+id/reject_all_gdpr_button"
                 android:layout_width="match_parent"

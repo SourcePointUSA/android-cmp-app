@@ -29,9 +29,9 @@ class SpCmpBuilder {
             spConfig = spConfig,
             activity = activity,
             spClient = spClient,
-            connectionManager = connectionManager ?: ConnectionManagerImpl(activity.applicationContext),
             dismissMessageOnBackPress = dismissMessageOnBackPress,
-            hideAppsViewsFromAccessibilityWhileMessageIsDisplayed = hideAppsViewsFromAccessibilityWhileMessageIsDisplayed
+            hideAppsViewsFromAccessibilityWhileMessageIsDisplayed = hideAppsViewsFromAccessibilityWhileMessageIsDisplayed,
+            connectionManager = connectionManager ?: ConnectionManagerImpl(activity.applicationContext)
         )
     }
 }

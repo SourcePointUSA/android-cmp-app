@@ -2,7 +2,6 @@ package com.sourcepoint.cmplibrary
 
 import android.view.View
 import com.sourcepoint.cmplibrary.consent.CustomConsentClient
-import com.sourcepoint.cmplibrary.data.network.util.CampaignType
 import com.sourcepoint.cmplibrary.model.PMTab
 import com.sourcepoint.cmplibrary.model.exposed.MessageType
 import com.sourcepoint.cmplibrary.model.exposed.SPConsents
@@ -82,22 +81,54 @@ interface SpConsentLib {
         successCallback: CustomConsentClient
     )
 
-    fun rejectAll(campaignType: CampaignType)
+    fun rejectAll()
 
-    fun loadPrivacyManager(pmId: String, campaignType: CampaignType)
-    fun loadPrivacyManager(pmId: String, pmTab: PMTab, campaignType: CampaignType)
-    fun loadPrivacyManager(pmId: String, pmTab: PMTab, campaignType: CampaignType, useGroupPmIfAvailable: Boolean)
+    /**
+     * Opens Didomi's preferences. Which preferences are shown is up to the Didomi notice configuration.
+     */
+    fun loadPrivacyManager()
 
-    fun loadPrivacyManager(pmId: String, campaignType: CampaignType, messageType: MessageType)
-    fun loadPrivacyManager(pmId: String, pmTab: PMTab, campaignType: CampaignType, messageType: MessageType)
-    fun loadPrivacyManager(pmId: String, pmTab: PMTab, campaignType: CampaignType, useGroupPmIfAvailable: Boolean, messageType: MessageType)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, pmTab: PMTab)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, pmTab: PMTab, useGroupPmIfAvailable: Boolean)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, messageType: MessageType)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, pmTab: PMTab, messageType: MessageType)
+    @Deprecated(
+        message = "pmId, pmTab, useGroupPmIfAvailable and messageType are ignored, Didomi decides what the preferences show.",
+        replaceWith = ReplaceWith("loadPrivacyManager()")
+    )
+    fun loadPrivacyManager(pmId: String, pmTab: PMTab, useGroupPmIfAvailable: Boolean, messageType: MessageType)
 
     fun showView(view: View)
     fun removeView(view: View)
 
     fun dismissMessage()
 
-    @Deprecated(message = "This method is deprecated and has no effect.")
+    /**
+     * Releases this library: its callbacks stop and the consent UI it displays is dismissed. Optional, the SDK does it
+     * by itself when the Activity is destroyed. Every call on a disposed library reports `SpClient.onError`. Other
+     * libraries, and Didomi itself, are not affected.
+     */
     fun dispose()
 
     @Deprecated(
