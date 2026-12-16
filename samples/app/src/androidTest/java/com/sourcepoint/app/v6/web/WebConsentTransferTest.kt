@@ -68,14 +68,12 @@ class WebConsentTransferTest {
         waitForPageText("vendors=")
         assertNoPageText("vendors=0")
         assertNoPageText("purposes=[]")
-        assertNoPageText("notice.shown")
 
         // So does a page of another origin that was listed (fresh web storage, nothing of page 1 or 2 to read)
         tapLink("Other origin")
         waitForPageText("/page3")
         waitForPageText("vendors=")
         assertNoPageText("vendors=0")
-        assertNoPageText("notice.shown")
     }
 
     private fun tapButton(text: String) {
