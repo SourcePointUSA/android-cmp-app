@@ -353,7 +353,24 @@ config { addDidomiConfig(apiKey = "<didomi-api-key>", messageInactivityTimeoutMi
 
 ## Sharing consent with a WebView
 
-`WebView.preloadConsent(SPConsents)` (`com.sourcepoint.cmplibrary.util.extensions.preloadConsent`) injects consent into a web page that uses the same vendor list. It currently has nothing to inject for the Didomi-backed SDK (`webConsentPayload` is `null`).
+`WebView.preloadConsent(SPConsents)` (`com.sourcepoint.cmplibrary.util.extensions.preloadConsent`) shares the consent of the app with a web page, so the page does not ask the user again. The page has to run the **Didomi Web SDK** (a web property migrated to Didomi); a page that still runs the Sourcepoint Web SDK does not get the consent. Your calls do not change, and the `_sp_pass_consent=true` query parameter you add to the URL can stay: the Didomi Web SDK ignores it.
+
+```kotlin
+webView.settings.javaScriptEnabled = true
+webView.settings.domStorageEnabled = true // some setups need it, for example a custom domain
+webView.loadUrl("https://www.example.com/login?_sp_pass_consent=true")
+// ...
+override fun onSpFinished(sPConsents: SPConsents) {
+    yourWebView.preloadConsent(sPConsents)
+}
+```
+
+- The consent that is shared is the one Didomi holds in the app: the `SPConsents` argument is not read. Nothing is shared while the app has no valid consent, so the page asks the user.
+- The page that is loaded gets the consent, and so does every page this WebView loads later from the same origin, before the scripts of the page run, so the notice is not decided without it. For pages of other origins, or when no page is loaded yet, use `preloadConsent(sPConsents, allowedOrigins = setOf("https://www.example.com", "https://account.example.com"))`. Origins are scheme and host with an optional port, no path. The consent is never handed to origins you did not list.
+- Call it again when the consent of the app changes, and for every `WebView` you create. It can be called from any thread.
+- The vendors and purposes of the web property should be the same as, or a subset of, those of the app. When the web property has vendors the app does not have, its notice is shown to collect them.
+- Requires `androidx.webkit` (added by the SDK) and a WebView that supports document start scripts (a current Android System WebView). On other WebViews only the page that is loaded when you call it gets the consent.
+- Chrome Custom Tabs and the other direction (WebView to native) are not supported.
 
 # Android TV
 
@@ -405,7 +422,7 @@ Both extend `ConsentLibExceptionK` (`com.sourcepoint.cmplibrary.exception`). The
 | `SpClient.onMessageInactivityTimeout` | Works, opt-in. |
 | `UnitySpClient` | Kept for Unity bindings; the SDK does not call its extra `String` callbacks. |
 | `SpCmpBuilder.authId` | No effect (see [Configuration](#configuration)). |
-| `userConsents()`, `clearAllData()` (`SpUtils` in Java), `WebView.preloadConsent(...)`, `setAuthId(authId, webView)` | `userConsents` and `clearAllData` work. `preloadConsent` has nothing to inject. `setAuthId` only sets a cookie in a WebView you own. |
+| `userConsents()`, `clearAllData()` (`SpUtils` in Java), `WebView.preloadConsent(...)`, `setAuthId(authId, webView)` | `userConsents` and `clearAllData` work. `preloadConsent` shares the consent with a page that runs the Didomi Web SDK (see [Sharing consent with a WebView](#sharing-consent-with-a-webview)). `setAuthId` only sets a cookie in a WebView you own. |
 | `userConsents(context)`, `clearAllData(context)` | Deprecated. |
 
 # Supported regulations and known limitations
