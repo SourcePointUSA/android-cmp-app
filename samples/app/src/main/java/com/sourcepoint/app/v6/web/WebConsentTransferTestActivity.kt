@@ -26,11 +26,15 @@ class WebConsentTransferTestActivity : AppCompatActivity() {
     private val consentWebViewClient = object : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
             if (request.url.host in PAGE_HOSTS) {
-                WebResourceResponse("text/html", "utf-8", assets.open("didomi_web_page.html"))
+                WebResourceResponse("text/html", "utf-8", testPage().byteInputStream())
             } else {
                 null
             }
     }
+    // The notice id of the page is the one of a WEB notice: the notice of the app does not exist for the Web SDK
+    private fun testPage() = assets.open("didomi_web_page.html").bufferedReader().use { it.readText() }
+        .replace("{{WEB_NOTICE_ID}}", WEB_NOTICE_ID)
+
     private val consentWebChromeClient = object : WebChromeClient() { }
 
     private val spConsentLib by spConsentLibLazy {
@@ -140,6 +144,8 @@ class WebConsentTransferTestActivity : AppCompatActivity() {
     companion object {
         private const val PAGE_HOST = "webview-consent-test.example.com"
         private val PAGE_HOSTS = setOf(PAGE_HOST, "webview-consent-test-2.example.com")
+        // Notice of the web property that the page runs (same API key as the app, so the same vendors and purposes)
+        private const val WEB_NOTICE_ID = "BVP3EcHb"
         private const val CONSENT_TEST_URL = "https://$PAGE_HOST/page1?_sp_pass_consent=true"
     }
 }
