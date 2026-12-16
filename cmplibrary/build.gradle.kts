@@ -58,6 +58,8 @@ android {
 
 dependencies {
     implementation("com.sourcepoint:core:0.1.17")
+    // Document start scripts, to share the consent of the app with the pages of a WebView (WebView.preloadConsent)
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")

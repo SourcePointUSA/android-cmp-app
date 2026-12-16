@@ -4,6 +4,7 @@
     <string name="review_consents">Review Consents GDPR</string>
     <string name="source_point_logo">LOGO</string>
     <string name="authid_activity">AuthId activity</string>
+    <string name="web_consent_transfer_activity">Share consent with a WebView</string>
     <string name="review_consents_ccpa">Review Consents CCPA</string>
     <string name="review_consents_usnat">Review Consents USNAT</string>
     <string name="review_consents_globalcmp">Review Consents GlobalCmp</string>

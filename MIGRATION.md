@@ -324,6 +324,19 @@ The SDK runs on Android TV devices (UI mode television). Before, a TV device mad
 - **`loadMessage()` from `onResume()`.** The TV notice is a separate activity, so the host pauses and resumes around it. The SDK does not start a second load while the notice is displayed, and a `loadMessage()` that runs between the user's choice and the screens closing does not repeat `onConsentReady` or `onSpFinished`: one choice gives one `onConsentReady` and one `onSpFinished`.
 - **FragmentActivity.** The host still has to be a `FragmentActivity`.
 
+### Sharing consent with a WebView (zero lift)
+
+Apps that share the consent of the native SDK with web pages keep the `_sp_pass_consent=true` parameter in the URL of the page and call `WebView.preloadConsent()` (the `preloadConsent(consents)` they call today still compiles, deprecated, and does the same). With the Didomi-backed SDK the call shares the consent through Didomi: it runs the script of `Didomi.getJavaScriptForWebView()` in the page, which hides the notice of the Didomi Web SDK and sets the user status before the Web SDK decides to show its notice, and it registers that script to run before the scripts of every later page of the same origin (or of the `allowedOrigins` you pass to `preloadConsent(allowedOrigins)`). Details and an example: [README](README.md#sharing-consent-with-a-webview).
+
+Prerequisites and limits:
+
+- **Web properties migrate before the app.** The page has to run the Didomi Web SDK. The Sourcepoint bridge (`sp.readyForConsent` / `sp.loadConsent`) is gone: it needs the `webConsentPayload` that Didomi does not have, and a page that still runs the Sourcepoint Web SDK gets no consent from the app (it asks the user, or fetches the consent from Sourcepoint as it does without the bridge).
+- **Which combinations work.** Web on Didomi (zero lift or not) with the app on this SDK (zero lift): supported, this is what `preloadConsent` does. Web on Didomi with the app migrated cleanly to the Didomi native SDK: supported, the app shares the consent with `getJavaScriptForWebView()` itself ([Didomi documentation](https://developers.didomi.io/cmp/mobile-sdk/share-consent-with-webviews)), so zero lift is not needed on both sides. Web still on Sourcepoint with the app on Didomi (either way): not supported, the app cannot hand its consent to the Sourcepoint Web SDK.
+- The vendors of the web property should be the same as, or a subset of, those of the app, otherwise the web notice is shown to collect the others.
+- Nothing is shared while the app has no valid consent.
+- `WebView.preloadConsent(SPConsents)` and `preloadConsent(SPConsents, allowedOrigins)` are **deprecated**: they ignore the `SPConsents` argument because the consent is read from Didomi. Move to `preloadConsent()` and `preloadConsent(allowedOrigins)` (in Java, `WebViewExtKt.preloadConsent(webView)`); the IDE offers the replacement.
+- Not supported: Chrome Custom Tabs and webview-to-native sharing.
+
 ### Google Consent Mode
 
 `googleConsentMode` on the consent is `null`. Remove any code that derives Google Consent Mode signals from it. Didomi pushes Google Consent Mode to Firebase itself.
@@ -367,7 +380,7 @@ The legacy `ccpa` regulation (U.S. Privacy, `IABUSPrivacy_String`) is **not usab
 - `grants` has one entry per vendor that has a Sourcepoint id, including rejected ones. The key is the Sourcepoint vendor id. Vendors without one are not reported, a Didomi id is never used in its place. `purposeGrants` only lists purposes that have a Sourcepoint id. A vendor is granted when Didomi reports it as enabled; its purposes only fill `purposeGrants`.
 - `acceptedCategories` are the Sourcepoint ids of the enabled purposes that at least one vendor uses for consent, sorted. Purposes without a Sourcepoint id are not reported.
 - `consentStatus` is derived from vendors and purposes. `granularStatus` has no `previousOptInAll` or `defaultConsent` data (both `false`); `legalBasisChanges` and `vendorListAdditions` are `null`. For GDPR it counts every vendor and purpose, including those without a Sourcepoint id.
-- `googleConsentMode` and `webConsentPayload` are `null`, so `WebView.preloadConsent` has nothing to inject.
+- `googleConsentMode` and `webConsentPayload` are `null`. `WebView.preloadConsent` does not need them any more: it shares the consent through the Didomi SDK (see [Sharing consent with a WebView](#sharing-consent-with-a-webview-zero-lift)).
 
 ### US states and `globalcmp` consent
 
@@ -407,7 +420,7 @@ The consent models expose new properties (additive API change):
 | `GlobalCmpConsent` | `acceptedCategories` | `List<String>` | Ids of the categories with `consented = true` |
 | `GlobalCmpConsent` | `gpcEnabled` | `Boolean?` | Always `null` |
 
-Before a user has made a choice the lists are empty and `expirationDate` is `null`. The `accepted*` lists are distinct and sorted. The `preloadConsent` web view payload is unchanged (`uuid` and `webConsentPayload`). `PreferencesConsent` has nothing new. Not exposed: `rejectedAll` and `consentedAll` on `CCPAConsent` (derive them from `status`) and `systemId` on consentables (Didomi has no source for it).
+Before a user has made a choice the lists are empty and `expirationDate` is `null`. The `accepted*` lists are distinct and sorted. `PreferencesConsent` has nothing new. Not exposed: `rejectedAll` and `consentedAll` on `CCPAConsent` (derive them from `status`) and `systemId` on consentables (Didomi has no source for it).
 
 **Compatibility.** Adding these fields does not break clients: they are new properties with default values, and the constructors of the `*Internal` classes got the new parameters last, with defaults. Code that implements the consent interfaces itself keeps working, in Kotlin and in Java: the SDK is built with `-Xjvm-default=all-compatibility`, so the new members are real JVM default methods (Java implementors do not have to implement them, and Kotlin implementors compiled against an older SDK version do not throw `AbstractMethodError`), and `DefaultImpls` is kept for Kotlin clients on older compilers.
 

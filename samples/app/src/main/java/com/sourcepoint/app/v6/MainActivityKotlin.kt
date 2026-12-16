@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.sourcepoint.app.v6.core.DataProvider
 import com.sourcepoint.app.v6.core.Regulation
 import com.sourcepoint.app.v6.databinding.ActivityMainV7Binding
+import com.sourcepoint.app.v6.web.WebConsentTransferTestActivity
 import com.sourcepoint.cmplibrary.SpClient
 import com.sourcepoint.cmplibrary.creation.delegate.spConsentLibLazy
 import com.sourcepoint.cmplibrary.data.network.connection.ConnectionManager
@@ -96,6 +97,9 @@ class MainActivityKotlin : AppCompatActivity() {
         binding.clearAll.setOnClickListener { spConsentLib.clearLocalData() }
         binding.authIdActivity.setOnClickListener { _: View? ->
             startActivity(Intent(this, MainActivityAuthId::class.java))
+        }
+        binding.webConsentTransferActivity.setOnClickListener { _: View? ->
+            startActivity(Intent(this, WebConsentTransferTestActivity::class.java))
         }
         binding.customConsent.setOnClickListener { _: View? ->
             spConsentLib.customConsentGDPR(

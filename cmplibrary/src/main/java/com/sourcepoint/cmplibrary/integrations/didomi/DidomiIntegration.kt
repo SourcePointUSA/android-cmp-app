@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.FragmentActivity
@@ -398,6 +399,20 @@ class DidomiIntegration private constructor() : ResettableConsent {
      */
     fun getUserConsents(): SPConsents {
         return consentMapper.mapToSourcepoint()
+    }
+
+    private val webViewSharing = WebViewConsentSharing(
+        shouldCollectConsent = { consentSource.shouldCollect() },
+        javaScript = { didomi.getJavaScriptForWebView() },
+        scripts = WebKitDocumentStartScripts(),
+    )
+
+    /**
+     * Shares the consent of the app with the page of [webView], which runs the Didomi Web SDK (`WebView.preloadConsent`).
+     * Waits for Didomi when it is not ready yet.
+     */
+    fun shareConsentWithWebView(webView: WebView, allowedOrigins: Set<String>?) {
+        didomi.onReady { onMain { webViewSharing.share(webView, allowedOrigins) } }
     }
 
     /**

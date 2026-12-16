@@ -125,6 +125,17 @@ Source: `DidomiTelevision.kt`, the TV event wiring in `DidomiIntegration` and `D
 - Emulator: AVD `sp_tv` (`tv_1080p`, Android TV, API 34, arm64, `system-images;android-34;android-tv;arm64-v8a`), started with `SP_AVD=sp_tv emu.sh start`.
 - Not covered: Google TV image, the preferences screens, the disagree button (this configuration has none), a notice published in the console, `JsonLayoutUIProvider` (TV notices with a JSON layout).
 
+## Sharing consent with WebViews
+
+`WebView.preloadConsent()` and `preloadConsent(allowedOrigins)` (`WebViewExt.kt`; the `SPConsents` overloads are deprecated forwards that ignore their argument, they go with the other deprecated API in 8.0.0) call `DidomiIntegration.shareConsentWithWebView`, which waits for `Didomi.onReady` and hops to the main thread, where `WebViewConsentSharing` (`DidomiWebViewSharing.kt`, JVM tested in `DidomiWebViewSharingTest`) does the work:
+
+- Nothing is shared while `shouldConsentBeCollected()` is true: the script of `getJavaScriptForWebView()` hides the notice and sets the user status, so running it without a choice would leave the web user unasked. A script registered by an earlier call is removed then.
+- Otherwise the script runs on the page that is loaded (`evaluateJavascript`) and is registered with `WebViewCompat.addDocumentStartJavaScript` (`WebKitDocumentStartScripts`, one handler per `WebView`, replaced by every call) so it runs before the scripts of the next pages. The script queues on `window.didomiOnReady`, which the Web SDK runs before it decides about its notice. The origin rules are the `allowedOrigins` of the caller, else the origin of `WebView.url`, else none (only the loaded page is served): never `*`, since the script carries the consent token and user id and would reach any site the WebView navigates to.
+- A WebView without `DOCUMENT_START_SCRIPT` support gets the script on the loaded page only. The script is a snapshot of the consent token, so the client calls `preloadConsent` again when the consent changes (as the Sourcepoint flow did from `onSpFinished`).
+- The Sourcepoint bridge (`sp.readyForConsent` and `sp.loadConsent` with the `webConsentPayload`) was dropped: the payload is `null` with Didomi, and the target web properties run the Didomi Web SDK.
+
+Verified on an emulator (API 36, Didomi 2.99.1) with the sample's `WebConsentTransferTestActivity`, which serves a page that runs the Didomi Web SDK from two origins: before the call the Web SDK reports no purposes or vendors; after it, the pages of the same origin and the page of the second (allowed) origin, which has no web storage of its own, report the purposes and vendors of the app when their `didomiOnReady` callbacks run. The sample's notice id is an app notice, so no web notice is displayed there: that the notice stays hidden relies on the Didomi script (`Didomi.notice.hide()`) and was not observed.
+
 ## Known Didomi SDK limitations
 
 ### The web SDK has no UI module for legacy `ccpa`

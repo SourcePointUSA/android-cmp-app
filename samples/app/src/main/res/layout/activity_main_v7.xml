@@ -64,6 +64,12 @@
                 android:layout_height="wrap_content"/>
 
         <Button
+                android:id="@+id/web_consent_transfer_activity"
+                android:text="@string/web_consent_transfer_activity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+
+        <Button
                 android:id="@+id/custom_consent"
                 android:text="@string/custom_consent"
                 android:layout_width="match_parent"
